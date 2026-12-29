@@ -123,10 +123,6 @@ export function buildQuickNoteState(input: {
     saveHint: input.isMac ? 'Cmd+Enter' : 'Ctrl+Enter',
     attachmentUris: input.attachmentUris ?? {},
     cspNonce: input.cspNonce ?? '',
-    helper:
-      git.repositories.length > 1
-        ? 'Defaults to the repository and branch you’re on · pick “Whole repository” or “Unclassified” if it isn’t tied to one branch.'
-        : 'Scope defaults to your current branch · pick "Unclassified" if it\'s not tied to one.',
   };
 }
 

@@ -331,6 +331,8 @@ button { cursor: pointer; }
   pointer-events: none;
 }
 .tag-input { width: 140px; padding-right: 8px; }
+.tag-input[hidden], #tag-wrap[hidden] { display: none; }
+#tag-wrap select { min-width: 92px; }
 .tag-input::placeholder { color: var(--vscode-input-placeholderForeground); }
 .dot {
   width: 8px;
@@ -340,12 +342,6 @@ button { cursor: pointer; }
 .dot.low { background: var(--vscode-editorInfo-foreground, #3794ff); }
 .dot.medium { background: var(--vscode-editorWarning-foreground, #cca700); }
 .dot.high { background: var(--vscode-errorForeground, var(--vscode-editorError-foreground, #f14c4c)); }
-.helper {
-  margin: 8px 0 0;
-  color: var(--vscode-descriptionForeground);
-  font-size: 12px;
-  line-height: 1.4;
-}
 .divider {
   height: 1px;
   margin: 14px 0 12px;

@@ -56,7 +56,6 @@ export function renderQuickNoteHtml(options: {
         <input id="tag-input" class="tag-input" hidden placeholder="New tag" aria-label="New tag" autocomplete="off">
       </label>
     </div>
-    <p class="helper" id="helper">Scope defaults to your current branch · pick "Unclassified" if it's not tied to one.</p>
     <div class="divider"></div>
     <div class="remind-row">
       <label class="remind">
