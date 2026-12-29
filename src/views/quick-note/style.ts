@@ -24,7 +24,7 @@ button { cursor: pointer; }
   padding: 11vh 24px 32px;
 }
 .card {
-  width: min(660px, 100%);
+  width: min(720px, 100%);
   background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
   color: var(--vscode-editorWidget-foreground, var(--vscode-editor-foreground));
   border: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent)));
@@ -147,7 +147,8 @@ button { cursor: pointer; }
 .search-picker { position: relative; display: inline-flex; }
 .search-picker-button {
   height: 26px;
-  min-width: 120px;
+  min-width: 136px;
+  max-width: 200px;
   border-radius: 4px;
   border: 1px solid var(--vscode-dropdown-border, var(--vscode-input-border, transparent));
   background: var(--vscode-dropdown-background, var(--vscode-input-background));
@@ -155,6 +156,9 @@ button { cursor: pointer; }
   padding: 0 22px 0 8px;
   font-size: 12px;
   text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .select-wrap.has-adornment .search-picker-button { padding-left: 24px; }
 .search-picker-panel {
@@ -162,7 +166,7 @@ button { cursor: pointer; }
   z-index: 6;
   top: calc(100% + 4px);
   left: 0;
-  min-width: 220px;
+  min-width: 280px;
   padding: 6px;
   border-radius: 6px;
   border: 1px solid var(--vscode-widget-border, var(--vscode-menu-border, transparent));
@@ -198,10 +202,18 @@ button { cursor: pointer; }
   background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground));
   color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground));
 }
+.search-picker-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .search-picker-option mark {
   background: transparent;
   color: var(--vscode-textLink-foreground);
   font-weight: 700;
+  padding: 0;
+  margin: 0;
 }
 .search-picker-hint, .search-picker-empty {
   color: var(--vscode-descriptionForeground);
@@ -221,14 +233,15 @@ button { cursor: pointer; }
   align-items: center;
   margin-top: 14px;
 }
-@media (min-width: 620px) {
+@media (min-width: 680px) {
   .fields { flex-wrap: nowrap; }
 }
 .field {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
+  min-width: max-content;
+  flex: 0 0 auto;
 }
 .field-label {
   color: var(--vscode-descriptionForeground);

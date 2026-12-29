@@ -56,7 +56,9 @@ export function createSearchPicker(options: {
 
   const renderButton = () => {
     const current = selected();
-    button.textContent = current?.label ?? '';
+    const label = current?.label ?? '';
+    button.textContent = label;
+    button.title = label;
   };
 
   const filtered = () => {
@@ -90,7 +92,10 @@ export function createSearchPicker(options: {
       if (index === active) {
         row.classList.add('active');
       }
-      row.append(highlight(item.label, search.value.trim()));
+      const label = document.createElement('span');
+      label.className = 'search-picker-label';
+      label.append(highlight(item.label, search.value.trim()));
+      row.append(label);
       if (item.hint) {
         const hint = document.createElement('span');
         hint.className = 'search-picker-hint';

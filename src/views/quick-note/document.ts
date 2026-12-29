@@ -27,7 +27,7 @@ export function renderQuickNoteHtml(options: {
     <div id="editor" class="editor-host" aria-label="Note"></div>
     <div class="editor-tools">
       <button type="button" id="attach-image" class="attach-image">Attach image…</button>
-      <span class="attach-hint">Paste or drop a screenshot here</span>
+      <span class="attach-hint">Paste a screenshot, or hold Shift and drop an image</span>
     </div>
     <div id="validation" class="validation" role="alert"></div>
     <div class="fields">

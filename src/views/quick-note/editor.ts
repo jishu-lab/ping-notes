@@ -87,11 +87,11 @@ export function createLiveEditor(options: LiveEditorOptions): LiveEditor {
             if (!file) {
               return false;
             }
-            options.onPasteImage(file);
-            if (text.trim()) {
+            if (clipboardTextIsMeaningful(text)) {
               return false;
             }
             event.preventDefault();
+            options.onPasteImage(file);
             return true;
           },
           dragover(event) {
@@ -454,6 +454,20 @@ function button(label: string, run: () => void): HTMLButtonElement {
     run();
   });
   return node;
+}
+
+function clipboardTextIsMeaningful(text: string): boolean {
+  const value = text.trim();
+  if (!value) {
+    return false;
+  }
+  if (/^(https?:\/\/|file:\/\/|vscode-file:\/\/)/i.test(value) && /\.(png|jpe?g|gif|webp)(\?|#|$)/i.test(value)) {
+    return false;
+  }
+  if (/^[^\s/\\]+\.(png|jpe?g|gif|webp)$/i.test(value)) {
+    return false;
+  }
+  return true;
 }
 
 function imageFromClipboard(data: DataTransfer | null): File | undefined {

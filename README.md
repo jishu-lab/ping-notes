@@ -17,7 +17,7 @@ Press `Ctrl+Alt+N` (`Cmd+Alt+N` on Mac), or click **Notes** in the bottom status
 ![Quick Note modal](media/screenshots/quick-note.png)
 
 - Type your note as plain text — every other field is optional. You can also use Markdown for headings, lists, checkboxes, and emphasis; formatting appears as you type.
-- Paste a screenshot, drop an image, or use **Attach image…**. A note can be just an image.
+- Paste a screenshot, hold Shift and drop an image, or use **Attach image…**. A note can be just an image.
 - Optionally set a **Priority**, **Tag**, **Branch**, and **Reminder** (`1m`–`2h`, `Tomorrow`, custom minutes, or **Pick a date…**). The Branch picker defaults to the branch you’re on; you can also keep a note on the **Whole repository** or leave it **Unclassified**.
 - With more than one Git repository, pick the **Repository** and **Branch**.
 - Press `Ctrl+Enter` to save, or `Esc` to close (unfinished text stays saved as a draft).
