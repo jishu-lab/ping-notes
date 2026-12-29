@@ -48,6 +48,7 @@ test('quick note defaults to the current branch and restores a draft or an exist
   assert.equal(fresh.editing, false);
   assert.equal(fresh.completed, false);
   assert.equal(quickNoteCompletionControl(fresh), null);
+  assert.equal(fresh.showRepositoryPicker, false);
   assert.deepEqual(fresh.scopes.map((scope) => scope.id), ['feat/auth-flow', UNCLASSIFIED]);
 
   const detached = buildQuickNoteState({
@@ -105,6 +106,7 @@ test('quick note defaults to the current branch and restores a draft or an exist
   assert.equal(editing.completed, false);
   assert.equal(quickNoteCompletionControl(editing), 'markDone');
   assert.equal(editing.scope, 'feat/auth-flow');
+  assert.equal(editing.repository, null);
   assert.equal(editing.priority, 'high');
   assert.equal(editing.remind, true);
   assert.equal(editing.interval, '1h');
@@ -138,6 +140,32 @@ test('quick note defaults to the current branch and restores a draft or an exist
   assert.equal(done.editing, true);
   assert.equal(done.completed, true);
   assert.equal(quickNoteCompletionControl(done), 'reopen');
+});
+
+test('an unassigned migrated note stays unassigned until a repository is chosen', () => {
+  const note = sampleNote({ scope: 'main', repository: undefined });
+  const state = buildQuickNoteState({
+    revision: 8,
+    note,
+    draft: null,
+    currentBranch: 'main',
+    git: {
+      repositories: [
+        { id: 'file:///web', name: 'web', path: '/web', headName: 'main', branches: ['main'] },
+        { id: 'file:///api', name: 'api', path: '/api', headName: 'main', branches: ['main'] },
+      ],
+      activeRepositoryId: 'file:///web',
+      activeBranch: 'main',
+      discovered: true,
+    },
+    notes: [note],
+    defaultInterval: '30min',
+    defaultCustomMinutes: 10,
+    returnFile: null,
+    isMac: false,
+  });
+  assert.equal(state.repository, null);
+  assert.equal(state.showRepositoryPicker, true);
 });
 
 test('editing a date-scheduled note preselects Pick a date with the local date and time', () => {
@@ -476,7 +504,8 @@ test('webview html uses a nonce CSP and escapes note text', () => {
   assert.equal(html.includes('unsafe-inline'), false);
   assert.equal(html.includes(attack), false);
   assert.match(html, /\\u003c\/script>/);
-  assert.match(html, /What's on your mind\?/);
+  assert.match(html, /id="editor"/);
+  assert.match(html, /Attach image/);
   assert.match(html, /Nothing here is required/);
   assert.match(html, /id="custom-minutes"/);
   assert.match(html, /body\.vscode-dark/);
@@ -706,6 +735,7 @@ function draftFromNowhere() {
   return {
     text: 'ignored while editing',
     scope: UNCLASSIFIED,
+    repository: undefined,
     priority: 'none' as const,
     remind: false,
     interval: '30min' as const,

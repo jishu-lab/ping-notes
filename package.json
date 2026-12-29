@@ -2,7 +2,7 @@
   "name": "ping-notes",
   "displayName": "PingNotes",
   "description": "Capture a project thought in plain language and have PingNotes bring that sentence back.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "jishu-lab",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -181,5 +181,15 @@
       "supported": true
     },
     "virtualWorkspaces": false
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@lezer/common": "^1.5.7",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.3"
   }
 }

@@ -63,7 +63,7 @@ export class ReminderService {
   constructor(
     private readonly store: ReminderStorePort,
     private readonly config: () => PingNotesConfig,
-    actions: { openNote(id: string): void; focusNotes(): void },
+    actions: { openNote(id: string): void; focusNotes(): void; repositories?: () => readonly import('../types').GitRepositoryInfo[] },
     options: ReminderServiceOptions = {},
   ) {
     this.timers = options.timers ?? defaultTimers;
@@ -88,6 +88,7 @@ export class ReminderService {
       showToast: (model) => this.showToast(model),
       focusNotes: () => actions.focusNotes(),
       openNote: (id) => actions.openNote(id),
+      repositories: actions.repositories,
     });
   }
 

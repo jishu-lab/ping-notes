@@ -1,6 +1,6 @@
 import { COMMANDS } from '../constants';
 import type { Note, Priority } from '../types';
-import { firstLine } from '../util/text';
+import { firstPlainLine } from '../util/markdown';
 
 export type StatusBarBackground = 'statusBarItem.errorBackground' | 'statusBarItem.warningBackground';
 
@@ -46,7 +46,7 @@ export function dueStatusBarPresentation(notes: readonly Pick<Note, 'text' | 'pr
   }
   const count = notes.length;
   const text = count === 1 ? '$(bell-dot) 1 PingNotes due' : `$(bell-dot) ${count} PingNotes due`;
-  const titles = notes.map((note) => firstLine(note.text, 80)).filter((title) => title.length > 0);
+  const titles = notes.map((note) => firstPlainLine(note.text, 80)).filter((title) => title.length > 0);
   const listed = titles.length > 0 ? titles.join('\n') : `${count} due reminder${count === 1 ? '' : 's'}`;
   const background = dueReminderBackground(notes.map((note) => note.priority)) ?? 'statusBarItem.warningBackground';
   return {

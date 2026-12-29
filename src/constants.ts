@@ -2,7 +2,21 @@ import type { IntervalId, Priority } from './types';
 
 export const UNCLASSIFIED = 'unclassified';
 
-export const DOCUMENT_VERSION = 1;
+export const WHOLE_REPOSITORY = 'whole-repository';
+
+export const DOCUMENT_VERSION = 2;
+
+export const LEGACY_DOCUMENT_VERSION = 1;
+
+export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
+
+export const ATTACHMENT_MAX_WIDTH = 1600;
+
+export const ATTACHMENT_CLEANUP_GRACE_MS = 10 * 60_000;
+
+export const GIT_DISCOVERY_SETTLE_MS = 1500;
+
+export const GIT_DISCOVERY_TIMEOUT_MS = 8000;
 
 export const COMMANDS = {
   openQuickNote: 'pingnotes.openQuickNote',

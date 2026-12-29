@@ -15,7 +15,13 @@ export async function applyQuickNoteMessage(
   message: QuickNoteToHost,
   now = new Date(),
 ): Promise<QuickNoteActionResult> {
-  if (message.type === 'ready') {
+  if (
+    message.type === 'ready' ||
+    message.type === 'attachImage' ||
+    message.type === 'pickImage' ||
+    message.type === 'holdAttachments' ||
+    message.type === 'dropUris'
+  ) {
     return { status: 'ignored' };
   }
   if (message.type === 'draft') {
@@ -43,6 +49,10 @@ export async function applyQuickNoteMessage(
       }
     }
     return { status: 'closed' };
+  }
+
+  if (message.type !== 'save' && message.type !== 'markDone' && message.type !== 'reopen') {
+    return { status: 'ignored' };
   }
 
   const input = toInput(message.draft);
@@ -82,6 +92,7 @@ export function toInput(draft: DraftPayload): NoteInput {
   return {
     text: draft.text,
     scope: draft.scope,
+    repository: draft.repository,
     priority: draft.priority,
     tag: draft.tag,
     remind: draft.remind,

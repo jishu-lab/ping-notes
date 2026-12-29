@@ -1,5 +1,5 @@
-import { INTERVALS, UNCLASSIFIED, type IntervalSpec } from '../../constants';
-import type { IntervalId, Note, NoteDraft } from '../../types';
+import { INTERVALS, UNCLASSIFIED, WHOLE_REPOSITORY, type IntervalSpec } from '../../constants';
+import type { GitRepositoryInfo, GitWorkspaceState, IntervalId, Note, NoteDraft } from '../../types';
 import {
   customMinutesOf,
   customMinutesOrDefault,
@@ -11,28 +11,44 @@ import {
   pickedDateTimeFromReminder,
 } from '../../reminders/interval';
 import { isOpen } from '../../reminders/schedule';
-import { scopeLabel } from '../../util/text';
+import { defaultScopeForRepository, repositoryDisplayName, scopesMatch } from '../../git/scope';
 import type { QuickNoteState } from '../messages';
+
+export interface BranchPickerOption {
+  id: string;
+  label: string;
+  current?: boolean;
+  deleted?: boolean;
+  count?: number;
+  kind: 'branch' | 'whole' | 'unclassified';
+}
 
 export function buildQuickNoteState(input: {
   revision: number;
   note: Note | null;
   draft: NoteDraft | null;
   currentBranch: string;
+  git?: GitWorkspaceState;
   notes: readonly Note[];
   defaultInterval: IntervalId;
   defaultCustomMinutes: number;
   returnFile: string | null;
   isMac: boolean;
   now?: Date;
+  attachmentUris?: Record<string, string>;
+  cspNonce?: string;
 }): QuickNoteState {
   const now = input.now ?? new Date();
+  const git = input.git ?? emptyGit(input.currentBranch);
   const fallbackMinutes = customMinutesOrDefault(input.defaultCustomMinutes);
   const fallbackPicked = defaultPickedDateTime(now);
+  const activeRepo = git.repositories.find((repo) => repo.id === git.activeRepositoryId) ?? git.repositories[0];
+  const defaults = defaultScopeForRepository(git.repositories.length === 0 ? undefined : activeRepo);
   const source = input.note
     ? {
         text: input.note.text,
         scope: input.note.scope,
+        repository: input.note.scope === UNCLASSIFIED ? null : (input.note.repository ?? null),
         priority: input.note.priority,
         tag: input.note.tag ?? null,
         remind: input.note.reminder !== null,
@@ -46,6 +62,7 @@ export function buildQuickNoteState(input: {
       ? {
           text: input.draft.text,
           scope: input.draft.scope,
+          repository: input.draft.repository ?? (input.draft.scope === UNCLASSIFIED ? null : defaults.repository ?? null),
           priority: input.draft.priority,
           tag: input.draft.tag ?? null,
           remind: input.draft.remind,
@@ -56,7 +73,8 @@ export function buildQuickNoteState(input: {
         }
       : {
           text: '',
-          scope: input.currentBranch,
+          scope: defaults.scope === UNCLASSIFIED ? (git.repositories.length === 0 ? input.currentBranch : UNCLASSIFIED) : defaults.scope,
+          repository: defaults.repository ?? null,
           priority: 'none' as const,
           tag: null,
           remind: true,
@@ -65,6 +83,9 @@ export function buildQuickNoteState(input: {
           ...fallbackPicked,
         };
 
+  const repository = source.scope === UNCLASSIFIED ? null : source.repository;
+  const selectedRepo = git.repositories.find((repo) => repo.id === repository) ?? activeRepo;
+
   return {
     revision: input.revision,
     editing: input.note !== null,
@@ -72,6 +93,18 @@ export function buildQuickNoteState(input: {
     completed: input.note !== null && input.note.completedAt !== null,
     text: source.text,
     scope: source.scope,
+    repository,
+    repositories: git.repositories.map((repo) => ({
+      id: repo.id,
+      label: repositoryDisplayName(repo, git.repositories),
+      path: repo.path,
+    })),
+    showRepositoryPicker: git.repositories.length > 1,
+    branches: branchOptions(selectedRepo, git, input.notes, source.scope, repository),
+    repoBranches: Object.fromEntries(
+      git.repositories.map((repo) => [repo.id, branchOptions(repo, git, input.notes, source.scope, repo.id)]),
+    ),
+    repoHeads: Object.fromEntries(git.repositories.map((repo) => [repo.id, repo.headName ?? UNCLASSIFIED])),
     priority: source.priority,
     tag: source.tag,
     remind: source.remind,
@@ -81,11 +114,94 @@ export function buildQuickNoteState(input: {
     remindDate: source.remindDate,
     remindTime: source.remindTime,
     todayDate: localDateValue(now),
-    scopes: scopeOptions(input.currentBranch, input.notes, source.scope),
+    scopes: branchOptions(selectedRepo, git, input.notes, source.scope, repository).map((item) => ({
+      id: item.id,
+      label: item.label,
+    })),
     tags: tagOptions(input.notes, source.tag),
     returnFile: input.returnFile,
     saveHint: input.isMac ? 'Cmd+Enter' : 'Ctrl+Enter',
+    attachmentUris: input.attachmentUris ?? {},
+    cspNonce: input.cspNonce ?? '',
+    helper:
+      git.repositories.length > 1
+        ? 'Defaults to the repository and branch you’re on · pick “Whole repository” or “Unclassified” if it isn’t tied to one branch.'
+        : 'Scope defaults to your current branch · pick "Unclassified" if it\'s not tied to one.',
   };
+}
+
+export function branchOptions(
+  repo: GitRepositoryInfo | undefined,
+  git: GitWorkspaceState,
+  notes: readonly Note[],
+  selected: string,
+  repository: string | null,
+): BranchPickerOption[] {
+  const options: BranchPickerOption[] = [];
+  const seen = new Set<string>();
+  const add = (option: BranchPickerOption) => {
+    if (seen.has(option.id)) {
+      return;
+    }
+    seen.add(option.id);
+    options.push(option);
+  };
+
+  if (repo?.headName) {
+    add({
+      id: repo.headName,
+      label: repo.headName,
+      current: true,
+      kind: 'branch',
+      count: noteCount(notes, repo.headName, repo.id, git.repositories.length),
+    });
+  } else if (!repo && git.activeBranch && git.activeBranch !== UNCLASSIFIED) {
+    add({
+      id: git.activeBranch,
+      label: git.activeBranch,
+      current: true,
+      kind: 'branch',
+    });
+  }
+  for (const branch of repo?.branches ?? []) {
+    if (branch === repo?.headName) {
+      continue;
+    }
+    add({
+      id: branch,
+      label: branch,
+      kind: 'branch',
+      count: noteCount(notes, branch, repo?.id ?? null, git.repositories.length),
+    });
+  }
+  if (repo) {
+    add({ id: WHOLE_REPOSITORY, label: 'Whole repository', kind: 'whole' });
+  }
+  add({ id: UNCLASSIFIED, label: 'Unclassified', kind: 'unclassified' });
+
+  const local = new Set(repo?.branches ?? []);
+  if (repo?.headName) {
+    local.add(repo.headName);
+  } else if (!repo && git.activeBranch && git.activeBranch !== UNCLASSIFIED) {
+    local.add(git.activeBranch);
+  }
+  if (selected && !seen.has(selected) && selected !== UNCLASSIFIED) {
+    add({
+      id: selected,
+      label: selected,
+      deleted: Boolean(repo) && selected !== WHOLE_REPOSITORY && !local.has(selected),
+      kind: selected === WHOLE_REPOSITORY ? 'whole' : 'branch',
+    });
+  }
+  const leftover = [...new Set(notes
+    .filter((note) => isOpen(note) && note.scope !== UNCLASSIFIED && note.scope !== WHOLE_REPOSITORY)
+    .filter((note) => !(repository && note.repository && note.repository !== repository))
+    .map((note) => note.scope)
+    .filter((scope) => !local.has(scope) && scope !== selected))].sort((a, b) => a.localeCompare(b));
+  for (const scope of leftover) {
+    add({ id: scope, label: scope, deleted: Boolean(repo), kind: 'branch' });
+  }
+  return options;
 }
 
 export interface ReminderToggleState {
@@ -164,24 +280,12 @@ export function quickNoteCompletionControl(
   return state.completed ? 'reopen' : 'markDone';
 }
 
-function scopeOptions(currentBranch: string, notes: readonly Note[], selected: string): { id: string; label: string }[] {
-  const ids: string[] = [];
-  const add = (id: string) => {
-    if (!ids.includes(id)) {
-      ids.push(id);
-    }
-  };
-  if (currentBranch !== UNCLASSIFIED) {
-    add(currentBranch);
-  }
-  add(UNCLASSIFIED);
-  for (const note of notes) {
-    if (isOpen(note)) {
-      add(note.scope);
-    }
-  }
-  add(selected);
-  return ids.map((id) => ({ id, label: scopeLabel(id) }));
+function noteCount(notes: readonly Note[], scope: string, repository: string | null, repositoryCount: number): number {
+  return notes.filter(
+    (note) =>
+      isOpen(note) &&
+      scopesMatch(note, { scope, repository: repository ?? undefined }, { repositoryCount }),
+  ).length;
 }
 
 function tagOptions(notes: readonly Note[], selected: string | null): string[] {
@@ -195,4 +299,13 @@ function tagOptions(notes: readonly Note[], selected: string | null): string[] {
     tags.add(selected);
   }
   return [...tags].sort((a, b) => a.localeCompare(b));
+}
+
+function emptyGit(currentBranch: string): GitWorkspaceState {
+  return {
+    repositories: [],
+    activeRepositoryId: null,
+    activeBranch: currentBranch,
+    discovered: true,
+  };
 }

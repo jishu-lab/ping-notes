@@ -15,9 +15,18 @@ export interface GitApi {
 export interface GitRepository {
   rootUri: vscode.Uri;
   state: GitRepositoryState;
+  getBranches?(query: { remote?: boolean }): Promise<GitRef[]>;
 }
 
 export interface GitRepositoryState {
   HEAD: { name?: string } | undefined;
+  refs?: GitRef[];
   onDidChange: vscode.Event<void>;
 }
+
+export interface GitRef {
+  type: number;
+  name?: string;
+}
+
+export const GIT_REF_HEAD = 0;

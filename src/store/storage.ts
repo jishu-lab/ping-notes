@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { DOCUMENT_VERSION } from '../constants';
+import { DOCUMENT_VERSION, LEGACY_DOCUMENT_VERSION } from '../constants';
 import type { Note, NoteDocument } from '../types';
 import { nodeCode } from '../util/errors';
 import { emptyDocument, migrateDocument } from './normalize';
@@ -33,9 +33,20 @@ export class JsonFileNoteStorage implements NoteDocumentStorage {
     try {
       const info = await stat(this.filePath);
       const raw = await readFile(this.filePath, 'utf8');
-      const migrated = migrateDocument(JSON.parse(raw) as unknown);
+      const parsed = JSON.parse(raw) as unknown;
+      const migrated = migrateDocument(parsed);
+      const sourceVersion =
+        parsed && typeof parsed === 'object' && typeof (parsed as { version?: unknown }).version === 'number'
+          ? (parsed as { version: number }).version
+          : LEGACY_DOCUMENT_VERSION;
+      const document: typeof migrated.document =
+        migrated.unsupportedVersion !== undefined
+          ? migrated.document
+          : sourceVersion <= LEGACY_DOCUMENT_VERSION
+            ? { ...migrated.document, version: 1 }
+            : migrated.document;
       return {
-        document: migrated.document,
+        document,
         warning: migrated.warning,
         mtimeMs: info.mtimeMs,
         unsupportedVersion: migrated.unsupportedVersion,
@@ -94,8 +105,9 @@ export class JsonFileNoteStorage implements NoteDocumentStorage {
 }
 
 export function serializeDocument(source: NoteDocument): NoteDocument {
+  const version = source.version === 1 ? 1 : DOCUMENT_VERSION;
   const document: NoteDocument = {
-    version: DOCUMENT_VERSION,
+    version,
     notes: source.notes.map((note) => {
       const copy: Note = {
         id: note.id,
@@ -110,6 +122,9 @@ export function serializeDocument(source: NoteDocument): NoteDocument {
       };
       if (note.tag) {
         copy.tag = note.tag;
+      }
+      if (note.repository && version !== 1) {
+        copy.repository = note.repository;
       }
       return copy;
     }),

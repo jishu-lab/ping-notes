@@ -1,7 +1,7 @@
 import { MAX_REMINDER_MINUTES, MIN_REMINDER_MINUTES } from '../constants';
 import { computeNextAt, localDateTime, minutesForInterval, reminderMatches } from '../reminders/interval';
 import type { NoteInput, NoteReminder } from '../types';
-import { normalizeText } from './text';
+import { noteHasSavableContent } from './text';
 
 export interface ValidateNoteOptions {
   now?: Date;
@@ -10,8 +10,8 @@ export interface ValidateNoteOptions {
 }
 
 export function validateNoteInput(input: NoteInput, options: ValidateNoteOptions = {}): string | null {
-  if (!normalizeText(input.text)) {
-    return 'A note needs a few words before it can be saved.';
+  if (!noteHasSavableContent(input.text)) {
+    return 'A note needs a few words or an image before it can be saved.';
   }
   if (!input.remind) {
     return null;

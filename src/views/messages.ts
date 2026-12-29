@@ -10,6 +10,7 @@ export interface QuickNoteScopeOption {
 export interface DraftPayload {
   text: string;
   scope: string;
+  repository: string | null;
   priority: Priority;
   tag: string | null;
   remind: boolean;
@@ -26,6 +27,26 @@ export interface QuickNoteState {
   completed: boolean;
   text: string;
   scope: string;
+  repository: string | null;
+  repositories: { id: string; label: string; path: string }[];
+  showRepositoryPicker: boolean;
+  branches: {
+    id: string;
+    label: string;
+    current?: boolean;
+    deleted?: boolean;
+    count?: number;
+    kind: 'branch' | 'whole' | 'unclassified';
+  }[];
+  repoBranches: Record<string, {
+    id: string;
+    label: string;
+    current?: boolean;
+    deleted?: boolean;
+    count?: number;
+    kind: 'branch' | 'whole' | 'unclassified';
+  }[]>;
+  repoHeads: Record<string, string>;
   priority: Priority;
   tag: string | null;
   remind: boolean;
@@ -39,6 +60,9 @@ export interface QuickNoteState {
   tags: string[];
   returnFile: string | null;
   saveHint: string;
+  attachmentUris: Record<string, string>;
+  cspNonce: string;
+  helper: string;
 }
 
 export interface QuickNotePersistedState {
@@ -51,16 +75,24 @@ export type QuickNoteToHost =
   | { type: 'cancel'; draft: DraftPayload }
   | { type: 'draft'; draft: DraftPayload }
   | { type: 'markDone'; draft: DraftPayload }
-  | { type: 'reopen'; draft: DraftPayload };
+  | { type: 'reopen'; draft: DraftPayload }
+  | { type: 'attachImage'; mime: string; name: string; dataBase64: string; width?: number }
+  | { type: 'pickImage' }
+  | { type: 'holdAttachments'; ids: string[] }
+  | { type: 'dropUris'; uris: string[] };
 
 export type HostToQuickNote =
   | { type: 'state'; state: QuickNoteState }
-  | { type: 'invalid'; message: string };
+  | { type: 'invalid'; message: string }
+  | { type: 'imageAttached'; id: string; uri: string; width?: number; height?: number }
+  | { type: 'imageRejected'; message: string }
+  | { type: 'processImage'; mime: string; name: string; dataBase64: string };
 
 export interface SidebarViewState {
   model: SidebarModel;
   expanded: string[];
   captureHint: string;
+  thumbnails?: Record<string, string>;
 }
 
 export type SidebarToHost =
@@ -74,7 +106,8 @@ export type SidebarToHost =
   | { type: 'done'; id: string }
   | { type: 'delete'; id: string }
   | { type: 'snooze'; id: string; minutes: 30 | 60 }
-  | { type: 'move'; id: string; scope: string }
+  | { type: 'move'; id: string; scope: string; repository?: string | null }
+  | { type: 'toggleRepo'; id: string }
   | { type: 'priority'; id: string; priority: Priority };
 
 export type HostToSidebar = { type: 'state'; state: SidebarViewState };
@@ -92,6 +125,26 @@ export function parseHostToQuickNote(value: unknown): HostToQuickNote | null {
   }
   if (message.type === 'state' && record(message.state)) {
     return { type: 'state', state: message.state as unknown as QuickNoteState };
+  }
+  if (message.type === 'imageAttached' && typeof message.id === 'string' && typeof message.uri === 'string') {
+    return {
+      type: 'imageAttached',
+      id: message.id,
+      uri: message.uri,
+      width: typeof message.width === 'number' ? message.width : undefined,
+      height: typeof message.height === 'number' ? message.height : undefined,
+    };
+  }
+  if (message.type === 'imageRejected' && typeof message.message === 'string') {
+    return { type: 'imageRejected', message: message.message };
+  }
+  if (message.type === 'processImage' && typeof message.mime === 'string' && typeof message.dataBase64 === 'string') {
+    return {
+      type: 'processImage',
+      mime: message.mime,
+      name: typeof message.name === 'string' ? message.name : 'image',
+      dataBase64: message.dataBase64,
+    };
   }
   return null;
 }
@@ -133,6 +186,24 @@ export function parseQuickNoteMessage(value: unknown): QuickNoteToHost | null {
     }
     return { type: message.type, draft };
   }
+  if (message.type === 'pickImage') {
+    return { type: 'pickImage' };
+  }
+  if (message.type === 'attachImage' && typeof message.mime === 'string' && typeof message.dataBase64 === 'string') {
+    return {
+      type: 'attachImage',
+      mime: message.mime,
+      name: typeof message.name === 'string' ? message.name : 'image',
+      dataBase64: message.dataBase64,
+      width: typeof message.width === 'number' ? message.width : undefined,
+    };
+  }
+  if (message.type === 'holdAttachments' && Array.isArray(message.ids)) {
+    return { type: 'holdAttachments', ids: message.ids.filter((id): id is string => typeof id === 'string') };
+  }
+  if (message.type === 'dropUris' && Array.isArray(message.uris)) {
+    return { type: 'dropUris', uris: message.uris.filter((uri): uri is string => typeof uri === 'string') };
+  }
   return null;
 }
 
@@ -165,6 +236,11 @@ export function parseSidebarMessage(value: unknown): SidebarToHost | null {
         return { type: 'toggleBranch', scope: message.scope };
       }
       return null;
+    case 'toggleRepo':
+      if (typeof message.id === 'string') {
+        return { type: 'toggleRepo', id: message.id };
+      }
+      return null;
     case 'open':
     case 'done':
     case 'delete':
@@ -179,7 +255,12 @@ export function parseSidebarMessage(value: unknown): SidebarToHost | null {
       return null;
     case 'move':
       if (typeof message.id === 'string' && typeof message.scope === 'string') {
-        return { type: 'move', id: message.id, scope: message.scope };
+        return {
+          type: 'move',
+          id: message.id,
+          scope: message.scope,
+          repository: typeof message.repository === 'string' ? message.repository : null,
+        };
       }
       return null;
     case 'priority':
@@ -200,6 +281,7 @@ function parseDraft(value: unknown): DraftPayload | null {
   if (typeof draft.text !== 'string' || typeof draft.scope !== 'string') {
     return null;
   }
+  const repository = typeof draft.repository === 'string' ? draft.repository : null;
   if (typeof draft.priority !== 'string' || !PRIORITY_SET.has(draft.priority)) {
     return null;
   }
@@ -215,6 +297,7 @@ function parseDraft(value: unknown): DraftPayload | null {
   return {
     text: draft.text,
     scope: draft.scope,
+    repository,
     priority: draft.priority as Priority,
     tag: draft.tag,
     remind: draft.remind,

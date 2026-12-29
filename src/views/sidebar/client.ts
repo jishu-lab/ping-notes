@@ -2,7 +2,7 @@ import type { Priority } from '../../types';
 import { ICON, el, svgIcon } from '../dom';
 import { parseHostToSidebar, type SidebarToHost, type SidebarViewState } from '../messages';
 import { vscodeApi } from '../vscode-api';
-import type { BranchGroup, NoteListItem, SidebarModel } from './grouping';
+import type { BranchGroup, NoteListItem, RepoGroup, SidebarModel } from './grouping';
 
 function boot(): void {
   const vscode = vscodeApi();
@@ -158,15 +158,47 @@ function appendGroups(
   openMenu: (anchor: HTMLElement, items: { label: string; run: () => void }[]) => void,
 ): void {
   const { model } = state;
-  if (model.pinned) {
-    const current = model.hasGitBranch && model.pinned.scope === model.currentBranch;
-    root.append(renderGroup(model.pinned, {
-      kind: current ? 'current' : model.pinned.scope === 'unclassified' ? 'unclassified' : 'plain',
-      current,
-      empty: emptyCopy(model, state.captureHint, model.pinned),
-      post,
-      openMenu,
-    }));
+  if (model.repositories && model.repositories.length > 0) {
+    for (const repo of model.repositories) {
+      root.append(renderRepoGroup(repo, state, post, openMenu));
+    }
+  } else {
+    if (model.pinned) {
+      const current = model.hasGitBranch && model.pinned.scope === model.currentBranch;
+      root.append(renderGroup(model.pinned, {
+        kind: current ? 'current' : model.pinned.scope === 'unclassified' ? 'unclassified' : 'plain',
+        current,
+        empty: emptyCopy(model, state.captureHint, model.pinned),
+        post,
+        openMenu,
+        thumbnails: state.thumbnails ?? {},
+      }));
+    }
+    if (model.whole) {
+      root.append(renderGroup(model.whole, {
+        kind: 'plain',
+        current: false,
+        empty: '',
+        post,
+        openMenu,
+        thumbnails: state.thumbnails ?? {},
+      }));
+    }
+    if (model.others) {
+      root.append(renderOthers(model.others, state.expanded, post, openMenu, state.thumbnails ?? {}));
+    }
+  }
+  if (model.unassigned) {
+    for (const group of model.unassigned) {
+      root.append(renderGroup(group, {
+        kind: 'plain',
+        current: false,
+        empty: '',
+        post,
+        openMenu,
+        thumbnails: state.thumbnails ?? {},
+      }));
+    }
   }
   if (model.unclassified) {
     root.append(renderGroup(model.unclassified, {
@@ -175,14 +207,113 @@ function appendGroups(
       empty: model.scopeFilter === 'unclassified' ? 'No unclassified notes.' : '',
       post,
       openMenu,
+      thumbnails: state.thumbnails ?? {},
     }));
   }
-  if (model.others) {
-    root.append(renderOthers(model.others, state.expanded, post, openMenu));
+  if (model.completed) {
+    root.append(renderCompleted(model.completed, state.expanded, post, openMenu, state.thumbnails ?? {}));
   }
-  if (!model.pinned && !model.unclassified && !model.others) {
+  if (!model.pinned && !model.unclassified && !model.others && !model.repositories && !model.whole && !model.completed) {
     root.append(el('p', { class: 'empty' }, ['No notes in this view.']));
   }
+}
+
+function renderCompleted(
+  group: BranchGroup,
+  expanded: string[],
+  post: (message: SidebarToHost) => void,
+  openMenu: (anchor: HTMLElement, items: { label: string; run: () => void }[]) => void,
+  thumbnails: Record<string, string>,
+): HTMLElement {
+  const open = expanded.includes('completed');
+  const chevron = svgIcon(ICON.chevron, 12);
+  chevron.style.transform = open ? 'rotate(90deg)' : 'none';
+  const section = el('section', { class: 'group completed' });
+  const row = el('button', {
+    type: 'button',
+    class: 'branch-row',
+    'aria-expanded': open ? 'true' : 'false',
+  }, [
+    el('span', { class: 'chevron' }, [chevron]),
+    el('span', { class: 'branch-name' }, [group.title]),
+    el('span', { class: 'group-count' }, [`(${group.count})`]),
+  ]);
+  row.addEventListener('click', () => post({ type: 'toggleBranch', scope: 'completed' }));
+  section.append(row);
+  if (open) {
+    for (const note of group.notes) {
+      section.append(renderNote(note, post, openMenu, thumbnails));
+    }
+  }
+  return section;
+}
+
+function renderRepoGroup(
+  repo: RepoGroup,
+  state: SidebarViewState,
+  post: (message: SidebarToHost) => void,
+  openMenu: (anchor: HTMLElement, items: { label: string; run: () => void }[]) => void,
+): HTMLElement {
+  const thumbs = state.thumbnails ?? {};
+  if (repo.current) {
+    const section = el('section', { class: 'repo-group current' }, [
+      el('div', { class: 'repo-head' }, [
+        el('span', { class: 'group-title' }, [repo.title]),
+        el('span', { class: 'group-count' }, [`(${repo.count})`]),
+      ]),
+    ]);
+    if (repo.pinned) {
+      section.append(renderGroup(repo.pinned, {
+        kind: 'current',
+        current: true,
+        empty: repo.pinned.count === 0 ? 'No notes on this branch yet.' : '',
+        post,
+        openMenu,
+        thumbnails: thumbs,
+      }));
+    }
+    if (repo.whole) {
+      section.append(renderGroup(repo.whole, {
+        kind: 'plain',
+        current: false,
+        empty: '',
+        post,
+        openMenu,
+        thumbnails: thumbs,
+      }));
+    }
+    if (repo.branches.length > 0) {
+      section.append(renderOthers({ total: repo.branches.reduce((sum, branch) => sum + branch.count, 0), branches: repo.branches }, state.expanded, post, openMenu, thumbs));
+    }
+    return section;
+  }
+  const open = state.expanded.includes(`repo:${repo.id}`);
+  const chevron = svgIcon(ICON.chevron, 12);
+  chevron.style.transform = open ? 'rotate(90deg)' : 'none';
+  const section = el('section', { class: 'repo-group' });
+  const row = el('button', {
+    type: 'button',
+    class: 'branch-row',
+    'aria-expanded': open ? 'true' : 'false',
+  }, [
+    el('span', { class: 'chevron' }, [chevron]),
+    el('span', { class: 'branch-name' }, [repo.title]),
+    el('span', { class: 'group-count' }, [`(${repo.count})`]),
+  ]);
+  row.addEventListener('click', () => post({ type: 'toggleRepo', id: repo.id }));
+  section.append(row);
+  if (open) {
+    if (repo.pinned) {
+      section.append(renderGroup(repo.pinned, { kind: 'plain', current: false, empty: '', post, openMenu, thumbnails: thumbs }));
+    }
+    if (repo.whole) {
+      section.append(renderGroup(repo.whole, { kind: 'plain', current: false, empty: '', post, openMenu, thumbnails: thumbs }));
+    }
+    for (const branch of repo.branches) {
+      section.append(renderGroup(branch, { kind: 'plain', current: false, empty: '', post, openMenu, thumbnails: thumbs }));
+    }
+  }
+  return section;
 }
 
 function renderGroup(
@@ -193,6 +324,7 @@ function renderGroup(
     empty: string;
     post: (message: SidebarToHost) => void;
     openMenu: (anchor: HTMLElement, items: { label: string; run: () => void }[]) => void;
+    thumbnails?: Record<string, string>;
   },
 ): HTMLElement {
   const title = el('div', { class: 'group-head' }, [
@@ -207,7 +339,7 @@ function renderGroup(
     section.append(el('p', { class: 'empty' }, [options.empty]));
   }
   for (const note of group.notes) {
-    section.append(renderNote(note, options.post, options.openMenu));
+    section.append(renderNote(note, options.post, options.openMenu, options.thumbnails ?? {}));
   }
   return section;
 }
@@ -217,6 +349,7 @@ function renderOthers(
   expanded: string[],
   post: (message: SidebarToHost) => void,
   openMenu: (anchor: HTMLElement, items: { label: string; run: () => void }[]) => void,
+  thumbnails: Record<string, string> = {},
 ): HTMLElement {
   const section = el('section', { class: 'group' }, [
     el('div', { class: 'group-head' }, [
@@ -225,7 +358,7 @@ function renderOthers(
     ]),
   ]);
   for (const branch of others.branches) {
-    const open = expanded.includes(branch.scope);
+    const open = expanded.includes(branch.key) || expanded.includes(branch.scope);
     const chevron = svgIcon(ICON.chevron, 12);
     chevron.style.transform = open ? 'rotate(90deg)' : 'none';
     const row = el('button', {
@@ -239,11 +372,11 @@ function renderOthers(
       el('span', { class: 'group-count' }, [`(${branch.count})`]),
       el('span', { class: 'kept' }, ['kept until done']),
     ]);
-    row.addEventListener('click', () => post({ type: 'toggleBranch', scope: branch.scope }));
+    row.addEventListener('click', () => post({ type: 'toggleBranch', scope: branch.key }));
     section.append(row);
     if (open) {
       for (const note of branch.notes) {
-        section.append(renderNote(note, post, openMenu));
+        section.append(renderNote(note, post, openMenu, thumbnails));
       }
     }
   }
@@ -254,6 +387,7 @@ function renderNote(
   note: NoteListItem,
   post: (message: SidebarToHost) => void,
   openMenu: (anchor: HTMLElement, items: { label: string; run: () => void }[]) => void,
+  thumbnails: Record<string, string> = {},
 ): HTMLElement {
   const check = el('button', { type: 'button', class: 'check', title: 'Mark done', 'aria-label': 'Mark done' });
   check.addEventListener('click', (event) => {
@@ -273,12 +407,20 @@ function renderNote(
     meta.append(el('span', { class: 'reminder' }, [svgIcon(ICON.clock, 12), note.reminderLabel]));
   }
 
-  const title = el('button', { type: 'button', class: 'title' }, [note.title]);
+  const title = el('button', { type: 'button', class: 'title' }, [note.title || (note.hasImage ? '[image]' : '')]);
   title.addEventListener('click', (event) => {
     event.stopPropagation();
     post({ type: 'open', id: note.id });
   });
-  const body = el('div', {}, [title, meta]);
+  const bodyChildren: Array<Node | string> = [];
+  if (note.thumbnailId && thumbnails[note.thumbnailId]) {
+    const thumb = el('img', { class: 'thumb', src: thumbnails[note.thumbnailId], alt: '' });
+    bodyChildren.push(thumb);
+  } else if (note.hasImage) {
+    bodyChildren.push(el('span', { class: 'image-indicator' }, ['Image']));
+  }
+  bodyChildren.push(title, meta);
+  const body = el('div', {}, bodyChildren);
   const actions = el('div', { class: 'actions' });
   if (note.reminderLabel) {
     actions.append(iconButton('Snooze', ICON.clock, (anchor) => {

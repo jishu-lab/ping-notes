@@ -8,6 +8,7 @@ import { ReminderService } from './reminders/service';
 import { ReminderSound } from './reminders/sound';
 import { legacyNotesFilePath, migrateLegacyNotesFile, notesFilePath } from './store/paths';
 import { NoteStore } from './store/note-store';
+import { cleanupAttachments } from './store/attachments';
 import { formatError, runSafely, type Logger } from './util/logger';
 import { QuickNotePanel } from './views/quick-note/panel';
 import { NotesSidebarProvider } from './views/sidebar/provider';
@@ -52,6 +53,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     context,
     store,
     () => branches.getScope(),
+    () => branches.getState(),
+    notesPath,
     config,
     flash,
     logger,
@@ -61,6 +64,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     context,
     store,
     () => branches.getScope(),
+    () => branches.getState(),
+    notesPath,
     (noteId) => {
       runSafely(logger, 'sidebar.openQuickNote', () => quickNote.open(noteId));
     },
@@ -79,6 +84,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           Promise.resolve(vscode.commands.executeCommand(COMMANDS.focusNotesView)),
         );
       },
+      repositories: () => branches.getState().repositories,
     },
     {
       logger,
@@ -100,6 +106,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const stopWatchingStore = store.onDidChange(() => {
     statusBar.refresh();
     sidebar.refresh();
+    runSafely(logger, 'attachments.cleanup', () =>
+      cleanupAttachments(notesPath, store.snapshot(), { extraIds: quickNote.heldAttachmentIds() }),
+    );
   });
   const stopWatchingReminders = reminders.onDidChange(() => {
     statusBar.refresh();
@@ -117,6 +126,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     branches.onDidChangeScope((scope) => {
       sidebar.refresh();
       reminders.branchChanged(scope);
+    }),
+    branches.onDidChangeState(() => {
+      sidebar.refresh();
+    }),
+    branches.onDidSettleDiscovery((git) => {
+      runSafely(logger, 'store.migrateRepositories', async () => {
+        await store.migrateRepositories(git.repositories, notesPath);
+        sidebar.refresh();
+      });
     }),
     configService.onDidChange(() => {
       statusBar.refresh();
@@ -146,8 +164,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ),
   );
 
-  reminders.start();
   await branches.start();
+  await branches.whenDiscovered();
+  reminders.start();
 
   if (store.readOnlyReason === 'load-failed' && startupWarning) {
     promptRetryLoad(startupWarning, store, flash, logger);
