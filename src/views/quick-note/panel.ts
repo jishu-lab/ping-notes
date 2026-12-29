@@ -211,6 +211,10 @@ export class QuickNotePanel implements vscode.Disposable {
       await this.saveIncomingImage(parsed.dataBase64, parsed.mime);
       return;
     }
+    if (parsed.type === 'dropUris') {
+      await this.readDroppedUris(parsed.uris);
+      return;
+    }
     const result = await applyQuickNoteMessage(this.store, this.editingId, parsed);
     if (result.status === 'invalid') {
       this.post({ type: 'invalid', message: result.message });
@@ -240,9 +244,34 @@ export class QuickNotePanel implements vscode.Disposable {
     }
     try {
       const data = await vscode.workspace.fs.readFile(file);
-      await this.saveIncomingImage(Buffer.from(data).toString('base64'), mimeFromPath(file.fsPath));
+      this.post({
+        type: 'processImage',
+        mime: mimeFromPath(file.fsPath),
+        name: path.basename(file.fsPath),
+        dataBase64: Buffer.from(data).toString('base64'),
+      });
     } catch (error) {
       this.post({ type: 'imageRejected', message: error instanceof Error ? error.message : 'That image could not be attached.' });
+    }
+  }
+
+  private async readDroppedUris(uris: readonly string[]): Promise<void> {
+    for (const raw of uris) {
+      try {
+        const uri = vscode.Uri.parse(raw);
+        const data = await vscode.workspace.fs.readFile(uri);
+        this.post({
+          type: 'processImage',
+          mime: mimeFromPath(uri.fsPath),
+          name: path.basename(uri.fsPath),
+          dataBase64: Buffer.from(data).toString('base64'),
+        });
+      } catch (error) {
+        this.post({
+          type: 'imageRejected',
+          message: error instanceof Error ? error.message : 'That image could not be attached.',
+        });
+      }
     }
   }
 

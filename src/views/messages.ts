@@ -78,13 +78,15 @@ export type QuickNoteToHost =
   | { type: 'reopen'; draft: DraftPayload }
   | { type: 'attachImage'; mime: string; name: string; dataBase64: string; width?: number }
   | { type: 'pickImage' }
-  | { type: 'holdAttachments'; ids: string[] };
+  | { type: 'holdAttachments'; ids: string[] }
+  | { type: 'dropUris'; uris: string[] };
 
 export type HostToQuickNote =
   | { type: 'state'; state: QuickNoteState }
   | { type: 'invalid'; message: string }
   | { type: 'imageAttached'; id: string; uri: string; width?: number; height?: number }
-  | { type: 'imageRejected'; message: string };
+  | { type: 'imageRejected'; message: string }
+  | { type: 'processImage'; mime: string; name: string; dataBase64: string };
 
 export interface SidebarViewState {
   model: SidebarModel;
@@ -135,6 +137,14 @@ export function parseHostToQuickNote(value: unknown): HostToQuickNote | null {
   }
   if (message.type === 'imageRejected' && typeof message.message === 'string') {
     return { type: 'imageRejected', message: message.message };
+  }
+  if (message.type === 'processImage' && typeof message.mime === 'string' && typeof message.dataBase64 === 'string') {
+    return {
+      type: 'processImage',
+      mime: message.mime,
+      name: typeof message.name === 'string' ? message.name : 'image',
+      dataBase64: message.dataBase64,
+    };
   }
   return null;
 }
@@ -190,6 +200,9 @@ export function parseQuickNoteMessage(value: unknown): QuickNoteToHost | null {
   }
   if (message.type === 'holdAttachments' && Array.isArray(message.ids)) {
     return { type: 'holdAttachments', ids: message.ids.filter((id): id is string => typeof id === 'string') };
+  }
+  if (message.type === 'dropUris' && Array.isArray(message.uris)) {
+    return { type: 'dropUris', uris: message.uris.filter((uri): uri is string => typeof uri === 'string') };
   }
   return null;
 }

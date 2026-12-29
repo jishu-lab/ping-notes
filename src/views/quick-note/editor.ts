@@ -33,6 +33,7 @@ export interface LiveEditorOptions {
   onAttachRequest: () => void;
   onPasteImage: (file: File) => void;
   onDropImage: (file: File) => void;
+  onDropUris: (uris: string[]) => void;
 }
 
 const IMAGE_RE = /!\[([^\]]*)\]\(attachment:([A-Za-z0-9._-]+)(?:\s+"w=(\d+)")?\)/g;
@@ -82,24 +83,22 @@ export function createLiveEditor(options: LiveEditorOptions): LiveEditor {
         EditorView.domEventHandlers({
           paste(event) {
             const file = imageFromClipboard(event.clipboardData);
+            const text = event.clipboardData?.getData('text/plain') ?? '';
             if (!file) {
               return false;
             }
-            event.preventDefault();
             options.onPasteImage(file);
+            if (text.trim()) {
+              return false;
+            }
+            event.preventDefault();
             return true;
           },
-          drop(event) {
-            const file = imageFromList(event.dataTransfer?.files);
-            if (!file) {
-              if (event.dataTransfer?.files?.length) {
-                event.preventDefault();
-                options.onPasteImage(event.dataTransfer.files[0] as File);
-              }
-              return false;
-            }
+          dragover(event) {
             event.preventDefault();
-            options.onDropImage(file);
+            if (event.dataTransfer) {
+              event.dataTransfer.dropEffect = 'copy';
+            }
             return true;
           },
           click(event, current) {
@@ -117,11 +116,13 @@ export function createLiveEditor(options: LiveEditorOptions): LiveEditor {
               const from = Number(image.dataset.from);
               const to = Number(image.dataset.to);
               selectedImage = { from, to, id: image.dataset.id ?? '' };
+              markSelectedImage(current.dom, image);
               showToolbar(toolbar, image, current, selectedImage, preview);
               return true;
             }
             toolbar.hidden = true;
             selectedImage = undefined;
+            markSelectedImage(current.dom, undefined);
             return false;
           },
           keydown(event, current) {
@@ -202,7 +203,7 @@ class ImageWidget extends WidgetType {
   override eq(other: ImageWidget) {
     return other.id === this.id && other.uri === this.uri && other.width === this.width && other.from === this.from;
   }
-  override toDOM() {
+  override toDOM(view: EditorView) {
     const wrap = document.createElement('div');
     wrap.className = 'cm-image';
     wrap.dataset.id = this.id;
@@ -211,10 +212,21 @@ class ImageWidget extends WidgetType {
     const img = document.createElement('img');
     img.src = this.uri;
     img.alt = this.alt || 'Attached image';
+    img.draggable = false;
     if (this.width) {
       img.style.width = `${this.width}px`;
     }
     wrap.append(img);
+    for (const corner of ['nw', 'ne', 'sw', 'se'] as const) {
+      const handle = document.createElement('span');
+      handle.className = `cm-image-handle ${corner}`;
+      handle.addEventListener('mousedown', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        startImageResize(view, wrap, img, this.from, this.to, event.clientX);
+      });
+      wrap.append(handle);
+    }
     return wrap;
   }
   override ignoreEvent() {
@@ -264,19 +276,18 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
         }
       }
       if (node.name === 'ATXHeading1' || node.name === 'ATXHeading2' || node.name === 'ATXHeading3') {
-        ranges.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: `cm-md-${node.name.toLowerCase()}` }) });
+        const inner = innerContentRange(view, node.from, node.to);
+        if (inner) {
+          ranges.push({ from: inner.from, to: inner.to, deco: Decoration.mark({ class: `cm-md-${node.name.toLowerCase()}` }) });
+        }
       }
-      if (node.name === 'StrongEmphasis') {
-        ranges.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: 'cm-md-strong' }) });
-      }
-      if (node.name === 'Emphasis') {
-        ranges.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: 'cm-md-em' }) });
-      }
-      if (node.name === 'Strikethrough') {
-        ranges.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: 'cm-md-strike' }) });
-      }
-      if (node.name === 'InlineCode') {
-        ranges.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: 'cm-md-code' }) });
+      if (node.name === 'StrongEmphasis' || node.name === 'Emphasis' || node.name === 'Strikethrough' || node.name === 'InlineCode') {
+        const inner = innerContentRange(view, node.from, node.to);
+        const cls =
+          node.name === 'StrongEmphasis' ? 'cm-md-strong' : node.name === 'Emphasis' ? 'cm-md-em' : node.name === 'Strikethrough' ? 'cm-md-strike' : 'cm-md-code';
+        if (inner) {
+          ranges.push({ from: inner.from, to: inner.to, deco: Decoration.mark({ class: cls }) });
+        }
       }
       if (node.name === 'FencedCode') {
         ranges.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: 'cm-md-fence' }) });
@@ -310,14 +321,15 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
     });
   }
 
-  const checkbox = /(^|\n)(\s*[-*+]\s+)\[([ xX])\]/g;
+  const checkbox = /(^|\n)(\s*)([-*+]\s+)\[([ xX])\]/g;
   while ((match = checkbox.exec(text))) {
-    const markStart = match.index + match[1].length + match[2].length;
-    const markEnd = markStart + 3;
+    const lineStart = match.index + match[1].length;
+    const markStart = lineStart + match[2].length;
+    const boxStart = markStart + match[3].length;
     ranges.push({
       from: markStart,
-      to: markEnd,
-      deco: Decoration.replace({ widget: new CheckboxWidget(match[3] !== ' ') }),
+      to: boxStart + 3,
+      deco: Decoration.replace({ widget: new CheckboxWidget(match[4] !== ' ') }),
     });
   }
 
@@ -331,6 +343,15 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
     last = range.to;
   }
   return builder.finish();
+}
+
+function innerContentRange(view: EditorView, from: number, to: number): { from: number; to: number } | undefined {
+  const text = view.state.doc.sliceString(from, to);
+  const startSkip = /^(#{1,6}\s+|[*_~`]{1,2})/.exec(text)?.[0].length ?? 0;
+  const endSkip = /([*_~`]{1,2})$/.exec(text)?.[0].length ?? 0;
+  const innerFrom = from + startSkip;
+  const innerTo = to - endSkip;
+  return innerTo > innerFrom ? { from: innerFrom, to: innerTo } : undefined;
 }
 
 function selectionTouches(from: number, to: number, start: number, end: number): boolean {
@@ -359,8 +380,6 @@ function showToolbar(
 ): void {
   toolbar.hidden = false;
   toolbar.replaceChildren();
-  const smaller = button('Smaller', () => resize(view, selected, -40));
-  const larger = button('Larger', () => resize(view, selected, 40));
   const open = button('Preview', () => {
     const img = image.querySelector('img');
     preview.hidden = false;
@@ -374,23 +393,56 @@ function showToolbar(
     view.dispatch({ changes: { from: selected.from, to: selected.to } });
     toolbar.hidden = true;
   });
-  toolbar.append(smaller, larger, open, remove);
+  toolbar.append(open, remove);
   const rect = image.getBoundingClientRect();
   const parent = toolbar.parentElement?.getBoundingClientRect();
   toolbar.style.top = `${rect.bottom - (parent?.top ?? 0) + 4}px`;
   toolbar.style.left = `${rect.left - (parent?.left ?? 0)}px`;
 }
 
-function resize(view: EditorView, selected: { from: number; to: number }, delta: number): void {
-  const current = view.state.doc.sliceString(selected.from, selected.to);
+function markSelectedImage(root: HTMLElement, image: HTMLElement | undefined): void {
+  root.querySelectorAll('.cm-image.selected').forEach((node) => node.classList.remove('selected'));
+  image?.classList.add('selected');
+}
+
+function startImageResize(
+  view: EditorView,
+  wrap: HTMLElement,
+  img: HTMLImageElement,
+  from: number,
+  to: number,
+  startX: number,
+): void {
+  const startWidth = img.getBoundingClientRect().width || 320;
+  const onMove = (event: MouseEvent) => {
+    const next = Math.max(80, Math.round(startWidth + (event.clientX - startX)));
+    img.style.width = `${next}px`;
+    img.style.height = 'auto';
+  };
+  const onUp = (event: MouseEvent) => {
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onUp);
+    const width = Math.max(80, Math.round(img.getBoundingClientRect().width || startWidth + (event.clientX - startX)));
+    persistImageWidth(view, from, to, width);
+    wrap.classList.add('selected');
+    document.querySelectorAll('.image-toolbar').forEach((node) => {
+      if (node instanceof HTMLElement) {
+        node.hidden = true;
+      }
+    });
+  };
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', onUp);
+}
+
+function persistImageWidth(view: EditorView, from: number, to: number, width: number): void {
+  const current = view.state.doc.sliceString(from, to);
   const match = /!\[([^\]]*)\]\(attachment:([A-Za-z0-9._-]+)(?:\s+"w=(\d+)")?\)/.exec(current);
   if (!match) {
     return;
   }
-  const width = Math.max(80, (match[3] ? Number(match[3]) : 320) + delta);
-  const next = `![${match[1]}](attachment:${match[2]} "w=${width}")`;
-  view.dispatch({ changes: { from: selected.from, to: selected.to, insert: next } });
-  selected.to = selected.from + next.length;
+  const next = `![${match[1]}](attachment:${match[2]} "w=${Math.round(width)}")`;
+  view.dispatch({ changes: { from, to, insert: next } });
 }
 
 function button(label: string, run: () => void): HTMLButtonElement {
@@ -433,7 +485,7 @@ function imageFromList(files: FileList | undefined): File | undefined {
 const theme = EditorView.theme({
   '&': {
     minHeight: '108px',
-    border: '1px solid var(--vscode-focusBorder)',
+    border: '1px solid var(--vscode-input-border, var(--vscode-widget-border, var(--vscode-editorWidget-border, transparent)))',
     borderRadius: '4px',
     background: 'var(--vscode-input-background)',
     color: 'var(--vscode-input-foreground)',
@@ -441,6 +493,7 @@ const theme = EditorView.theme({
   },
   '&.cm-focused': {
     outline: 'none',
+    border: '1px solid var(--vscode-focusBorder)',
     boxShadow: '0 0 0 1px var(--vscode-focusBorder)',
   },
   '.cm-content': {

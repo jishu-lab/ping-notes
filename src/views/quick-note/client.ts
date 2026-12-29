@@ -81,6 +81,30 @@ function boot(): void {
     onDropImage: (file) => {
       void attachFile(file);
     },
+    onDropUris: (uris) => {
+      post({ type: 'dropUris', uris });
+    },
+  });
+
+  const allowDrop = (event: DragEvent) => {
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  };
+  document.addEventListener('dragover', allowDrop);
+  document.addEventListener('drop', (event) => {
+    const file = event.dataTransfer?.files?.[0];
+    if (file) {
+      event.preventDefault();
+      void attachFile(file);
+      return;
+    }
+    const uris = droppedImageUris(event.dataTransfer);
+    if (uris.length > 0) {
+      event.preventDefault();
+      post({ type: 'dropUris', uris });
+    }
   });
 
   const repositoryPicker: SearchPicker = createSearchPicker({
@@ -260,7 +284,7 @@ function boot(): void {
   };
 
   const attachFile = async (file: File) => {
-    if (!file.type.startsWith('image/')) {
+    if (file.type && !file.type.startsWith('image/')) {
       showValidation('Only image files can be attached.');
       return;
     }
@@ -393,6 +417,11 @@ function boot(): void {
       pendingImage = undefined;
       return;
     }
+    if (message.type === 'processImage') {
+      const bytes = Uint8Array.from(atob(message.dataBase64), (char) => char.charCodeAt(0));
+      void attachFile(new File([bytes], message.name, { type: message.mime }));
+      return;
+    }
     if (message.type === 'imageAttached') {
       if (pendingImage) {
         pendingImage({ id: message.id, uri: message.uri });
@@ -479,9 +508,35 @@ function readMinutes(value: string): number | null {
 
 async function prepareImage(file: File): Promise<{ mime: string; dataBase64: string; width: number }> {
   const bitmap = await createImageBitmap(file);
-  const scale = bitmap.width > MAX_WIDTH ? MAX_WIDTH / bitmap.width : 1;
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
+  let width = bitmap.width;
+  let height = bitmap.height;
+  if (width > MAX_WIDTH) {
+    const scale = MAX_WIDTH / width;
+    width = Math.max(1, Math.round(width * scale));
+    height = Math.max(1, Math.round(height * scale));
+  }
+  let mime = file.type === 'image/png' || file.type === 'image/gif' || file.type === 'image/webp' ? file.type : 'image/jpeg';
+  let blob = await encodeBitmap(bitmap, width, height, mime, 0.9);
+  while (blob.size > MAX_BYTES && width > 320) {
+    width = Math.max(320, Math.round(width * 0.8));
+    height = Math.max(1, Math.round(bitmap.height * (width / bitmap.width)));
+    mime = 'image/jpeg';
+    blob = await encodeBitmap(bitmap, width, height, mime, 0.82);
+  }
+  if (blob.size > MAX_BYTES) {
+    throw new Error('Images must be 5 MB or smaller.');
+  }
+  const buffer = await blob.arrayBuffer();
+  return { mime, dataBase64: bufferToBase64(buffer), width };
+}
+
+async function encodeBitmap(
+  bitmap: ImageBitmap,
+  width: number,
+  height: number,
+  mime: string,
+  quality: number,
+): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -490,15 +545,22 @@ async function prepareImage(file: File): Promise<{ mime: string; dataBase64: str
     throw new Error('That image could not be read.');
   }
   context.drawImage(bitmap, 0, 0, width, height);
-  const mime = file.type === 'image/png' || file.type === 'image/gif' || file.type === 'image/webp' ? file.type : 'image/jpeg';
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((result) => (result ? resolve(result) : reject(new Error('That image could not be read.'))), mime, 0.9);
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((result) => (result ? resolve(result) : reject(new Error('That image could not be read.'))), mime, quality);
   });
-  if (blob.size > MAX_BYTES) {
-    throw new Error('Images must be 5 MB or smaller.');
+}
+
+function droppedImageUris(data: DataTransfer | null): string[] {
+  if (!data) {
+    return [];
   }
-  const buffer = await blob.arrayBuffer();
-  return { mime, dataBase64: bufferToBase64(buffer), width };
+  const raw = [data.getData('application/vnd.code.uri-list'), data.getData('text/uri-list'), data.getData('text/plain')]
+    .filter(Boolean)
+    .join('\n');
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#') && /\.(png|jpe?g|gif|webp)(\?|$)/i.test(line));
 }
 
 function bufferToBase64(buffer: ArrayBuffer): string {

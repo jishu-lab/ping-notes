@@ -24,7 +24,7 @@ button { cursor: pointer; }
   padding: 11vh 24px 32px;
 }
 .card {
-  width: min(560px, 100%);
+  width: min(660px, 100%);
   background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
   color: var(--vscode-editorWidget-foreground, var(--vscode-editor-foreground));
   border: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent)));
@@ -57,6 +57,20 @@ button { cursor: pointer; }
 .editor-host {
   position: relative;
   min-height: 108px;
+  max-height: 46vh;
+  overflow: auto;
+}
+.cm-md-atxheading1 { font-size: 1.35em; font-weight: 700; }
+.cm-md-atxheading2 { font-size: 1.2em; font-weight: 700; }
+.cm-md-atxheading3 { font-size: 1.1em; font-weight: 650; }
+.cm-md-strong { font-weight: 700; }
+.cm-md-em { font-style: italic; }
+.cm-md-strike { text-decoration: line-through; }
+.cm-md-code {
+  font-family: var(--vscode-editor-font-family, monospace);
+  background: var(--vscode-textCodeBlock-background, rgba(127,127,127,0.18));
+  border-radius: 3px;
+  padding: 0 3px;
 }
 .editor-tools {
   display: flex;
@@ -75,13 +89,31 @@ button { cursor: pointer; }
   color: var(--vscode-descriptionForeground);
   font-size: 12px;
 }
-.cm-image { display: block; margin: 6px 0; }
+.cm-image { display: inline-block; position: relative; margin: 6px 0; max-width: 100%; }
 .cm-image img {
   display: block;
   max-width: 100%;
+  height: auto;
   border-radius: 4px;
   cursor: pointer;
 }
+.cm-image.selected img {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+.cm-image-handle {
+  display: none;
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--vscode-editor-background);
+  border: 1px solid var(--vscode-focusBorder);
+  border-radius: 1px;
+}
+.cm-image.selected .cm-image-handle { display: block; }
+.cm-image-handle.nw { left: -4px; top: -4px; cursor: nwse-resize; }
+.cm-image-handle.ne { right: -4px; top: -4px; cursor: nesw-resize; }
+.cm-image-handle.sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
+.cm-image-handle.se { right: -4px; bottom: -4px; cursor: nwse-resize; }
 .cm-checkbox { margin: 0 6px 0 0; }
 .image-toolbar {
   position: absolute;
@@ -188,6 +220,9 @@ button { cursor: pointer; }
   gap: 10px 16px;
   align-items: center;
   margin-top: 14px;
+}
+@media (min-width: 620px) {
+  .fields { flex-wrap: nowrap; }
 }
 .field {
   display: flex;

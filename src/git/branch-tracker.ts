@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { GIT_DISCOVERY_SETTLE_MS, GIT_DISCOVERY_TIMEOUT_MS, UNCLASSIFIED } from '../constants';
 import type { GitRepositoryInfo, GitWorkspaceState } from '../types';
 import { noopLogger, type Logger } from '../util/logger';
-import { currentScope, selectRepository } from './branch';
+import { currentScope, documentUriForRepository, selectRepository } from './branch';
 import { GIT_REF_HEAD, type GitApi, type GitExtensionApi, type GitRepository } from './api';
 import { scopeKey } from './scope';
 
@@ -18,6 +18,8 @@ export class BranchTracker implements vscode.Disposable {
   private timeoutTimer: ReturnType<typeof setTimeout> | undefined;
   private repositories: GitRepositoryInfo[] = [];
   private activeRepositoryId: string | null = null;
+  private lastFileUri: string | undefined;
+  private discoveryWaiters: Array<(state: GitWorkspaceState) => void> = [];
   private readonly disposables: vscode.Disposable[] = [];
   private readonly apiEvents: vscode.Disposable[] = [];
   private readonly repoSubscriptions: vscode.Disposable[] = [];
@@ -35,6 +37,15 @@ export class BranchTracker implements vscode.Disposable {
 
   getScope(): string {
     return this.scope;
+  }
+
+  whenDiscovered(): Promise<GitWorkspaceState> {
+    if (this.discovered) {
+      return Promise.resolve(this.getState());
+    }
+    return new Promise((resolve) => {
+      this.discoveryWaiters.push(resolve);
+    });
   }
 
   getState(): GitWorkspaceState {
@@ -77,6 +88,7 @@ export class BranchTracker implements vscode.Disposable {
       this.bindRepositories();
     };
     this.disposables.push(git.onDidChangeEnablement(attach));
+    this.rememberActiveFile();
     this.disposables.push(vscode.window.onDidChangeActiveTextEditor(() => this.publish()));
     this.timeoutTimer = setTimeout(() => this.markDiscovered(), GIT_DISCOVERY_TIMEOUT_MS);
     attach();
@@ -156,8 +168,29 @@ export class BranchTracker implements vscode.Disposable {
     if (this.timeoutTimer) {
       clearTimeout(this.timeoutTimer);
     }
-    this.settleEmitter.fire(this.getState());
-    this.stateEmitter.fire(this.getState());
+    const state = this.getState();
+    this.settleEmitter.fire(state);
+    this.stateEmitter.fire(state);
+    const waiters = this.discoveryWaiters;
+    this.discoveryWaiters = [];
+    for (const waiter of waiters) {
+      waiter(state);
+    }
+  }
+
+  private rememberActiveFile(): void {
+    const active = vscode.window.activeTextEditor?.document.uri;
+    if (active && active.scheme === 'file') {
+      this.lastFileUri = active.toString();
+      return;
+    }
+    if (this.lastFileUri) {
+      return;
+    }
+    const visible = vscode.window.visibleTextEditors.find((editor) => editor.document.uri.scheme === 'file');
+    if (visible) {
+      this.lastFileUri = visible.document.uri.toString();
+    }
   }
 
   private publish(): void {
@@ -168,7 +201,11 @@ export class BranchTracker implements vscode.Disposable {
       rootUri: repo.id,
       headName: repo.headName,
     }));
-    const active = vscode.window.activeTextEditor?.document.uri.toString();
+    this.rememberActiveFile();
+    const active = documentUriForRepository(
+      vscode.window.activeTextEditor?.document.uri.toString(),
+      this.lastFileUri,
+    );
     const selected = selectRepository(repos, active);
     this.activeRepositoryId = selected?.rootUri ?? this.repositories[0]?.id ?? null;
     const branch = currentScope(selected);

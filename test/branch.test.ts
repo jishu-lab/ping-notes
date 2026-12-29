@@ -4,6 +4,7 @@ import { UNCLASSIFIED } from '../src/constants';
 import {
   classifyBranchChange,
   currentScope,
+  documentUriForRepository,
   selectRepository,
   shouldToastBranch,
   type RepoRef,
@@ -20,6 +21,21 @@ test('the active editor picks the nearest repository, otherwise the first one', 
   assert.equal(selectRepository(repos, 'file:///workspace/storefront/vendor/lib.ts')?.headName, 'main');
   assert.equal(selectRepository(repos, 'file:///somewhere-else')?.rootUri, 'file:///workspace/storefront');
   assert.equal(selectRepository([], 'file:///workspace/storefront/src/auth.service.ts'), undefined);
+});
+
+test('a non-file view keeps the last active file for repository selection', () => {
+  assert.equal(
+    documentUriForRepository(undefined, 'file:///workspace/storefront/src/auth.service.ts'),
+    'file:///workspace/storefront/src/auth.service.ts',
+  );
+  assert.equal(
+    documentUriForRepository('vscode-webview://quick-note', 'file:///workspace/storefront/src/auth.service.ts'),
+    'file:///workspace/storefront/src/auth.service.ts',
+  );
+  assert.equal(
+    selectRepository(repos, documentUriForRepository(undefined, 'file:///workspace/storefront/vendor/lib.ts'))?.headName,
+    'main',
+  );
 });
 
 test('a missing branch name defaults the scope to unclassified', () => {

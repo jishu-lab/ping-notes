@@ -15,7 +15,13 @@ export async function applyQuickNoteMessage(
   message: QuickNoteToHost,
   now = new Date(),
 ): Promise<QuickNoteActionResult> {
-  if (message.type === 'ready' || message.type === 'attachImage' || message.type === 'pickImage' || message.type === 'holdAttachments') {
+  if (
+    message.type === 'ready' ||
+    message.type === 'attachImage' ||
+    message.type === 'pickImage' ||
+    message.type === 'holdAttachments' ||
+    message.type === 'dropUris'
+  ) {
     return { status: 'ignored' };
   }
   if (message.type === 'draft') {

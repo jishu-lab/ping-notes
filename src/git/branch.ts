@@ -21,6 +21,21 @@ export function selectRepository(repos: readonly RepoRef[], activeDocumentUri: s
   return repos[0];
 }
 
+/** Keep the last real file when Quick Note, the sidebar, or another non-file view has focus. */
+export function documentUriForRepository(
+  activeDocumentUri: string | undefined,
+  lastFileUri: string | undefined,
+): string | undefined {
+  if (isFileDocumentUri(activeDocumentUri)) {
+    return activeDocumentUri;
+  }
+  return lastFileUri ?? activeDocumentUri;
+}
+
+export function isFileDocumentUri(uri: string | undefined): boolean {
+  return Boolean(uri && (uri.startsWith('file:') || uri.startsWith('vscode-vfs:')));
+}
+
 export function scopeFromHead(headName: string | null | undefined): string {
   const name = headName?.trim();
   return name ? name : UNCLASSIFIED;

@@ -164,8 +164,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ),
   );
 
-  reminders.start();
   await branches.start();
+  await branches.whenDiscovered();
+  reminders.start();
 
   if (store.readOnlyReason === 'load-failed' && startupWarning) {
     promptRetryLoad(startupWarning, store, flash, logger);
