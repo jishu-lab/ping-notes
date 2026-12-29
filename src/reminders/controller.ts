@@ -15,6 +15,7 @@ export interface ReminderHost {
   snooze(ids: readonly string[], minutes: number, now: Date): Promise<void>;
   complete(id: string): Promise<void>;
   showToast(model: ToastModel): Promise<ToastAction | undefined>;
+  repositories?(): readonly import('../types').GitRepositoryInfo[];
   focusNotes(): void;
   openNote(id: string): void;
 }
@@ -158,7 +159,11 @@ export class ReminderController {
     try {
       const now = this.host.now();
       const config = this.host.config();
-      const model = bundleNotes([note], { trigger, showNoteText: config.showNoteText });
+      const model = bundleNotes([note], {
+        trigger,
+        showNoteText: config.showNoteText,
+        repositories: this.host.repositories?.() ?? [],
+      });
       if (dueNotes([note], now).length > 0) {
         this.awaitingDue.add(note.id);
         this.emitChange();

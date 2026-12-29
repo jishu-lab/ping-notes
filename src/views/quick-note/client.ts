@@ -1,6 +1,7 @@
 import { PRIORITIES, PRIORITY_LABEL, UNCLASSIFIED } from '../../constants';
 import type { IntervalId, Priority } from '../../types';
 import { validateNoteInput } from '../../util/validation';
+import { attachmentIdsInText } from '../../util/markdown';
 import { ICON, svgIcon } from '../dom';
 import {
   parseHostToQuickNote,
@@ -10,6 +11,8 @@ import {
   type QuickNoteToHost,
 } from '../messages';
 import { vscodeApi } from '../vscode-api';
+import { createLiveEditor, type LiveEditor } from './editor';
+import { createSearchPicker, type SearchPicker } from './picker';
 import {
   createReminderToggleState,
   intervalOptionsForRemind,
@@ -18,11 +21,12 @@ import {
 } from './state';
 
 const ADD_TAG = '__add__';
+const MAX_WIDTH = 1600;
+const MAX_BYTES = 5 * 1024 * 1024;
 
 function boot(): void {
   const vscode = vscodeApi();
-  const text = required<HTMLTextAreaElement>('text');
-  const scope = required<HTMLSelectElement>('scope');
+  const editorHost = required<HTMLElement>('editor');
   const priority = required<HTMLSelectElement>('priority');
   const tag = required<HTMLSelectElement>('tag');
   const tagInput = required<HTMLInputElement>('tag-input');
@@ -39,8 +43,12 @@ function boot(): void {
   const saveHint = required<HTMLElement>('save-hint');
   const priorityDot = required<HTMLElement>('priority-dot');
   const scopeWrap = required<HTMLElement>('scope-wrap');
+  const repositoryField = required<HTMLElement>('repository-field');
+  const repositoryWrap = required<HTMLElement>('repository-wrap');
+  const helper = required<HTMLElement>('helper');
   const markDoneButton = required<HTMLButtonElement>('mark-done');
   const reopenButton = required<HTMLButtonElement>('reopen');
+  const attachButton = required<HTMLButtonElement>('attach-image');
 
   let state = readState();
   let reminderState = createReminderToggleState({
@@ -52,14 +60,67 @@ function boot(): void {
   });
   let addingTag = false;
   let draftTimer = 0;
+  let pendingImage: ((value: { id: string; uri: string }) => void) | undefined;
 
   const post = (message: QuickNoteToHost) => vscode.postMessage(message);
 
+  const editor: LiveEditor = createLiveEditor({
+    parent: editorHost,
+    nonce: state.cspNonce,
+    placeholder: "What's on your mind?",
+    attachmentUris: state.attachmentUris,
+    onChange: () => {
+      showValidation('');
+      scheduleDraft();
+      post({ type: 'holdAttachments', ids: attachmentIdsInText(editor.getText()) });
+    },
+    onAttachRequest: () => post({ type: 'pickImage' }),
+    onPasteImage: (file) => {
+      void attachFile(file);
+    },
+    onDropImage: (file) => {
+      void attachFile(file);
+    },
+  });
+
+  const repositoryPicker: SearchPicker = createSearchPicker({
+    id: 'repository',
+    ariaLabel: 'Repository',
+    onChange: (value) => {
+      state = { ...state, repository: value };
+      const branches = state.repoBranches[value] ?? state.branches;
+      const head = state.repoHeads[value] ?? UNCLASSIFIED;
+      branchPicker.setOptions(
+        branches.map((branch) => ({
+          id: branch.id,
+          label: branch.deleted ? `${branch.label} (deleted)` : branch.label,
+          hint: branch.current ? 'current' : branch.count ? `${branch.count} notes` : undefined,
+          current: branch.current,
+        })),
+        head,
+      );
+      syncScope();
+      scheduleDraft();
+    },
+  });
+  const branchPicker: SearchPicker = createSearchPicker({
+    id: 'scope',
+    ariaLabel: 'Branch',
+    onChange: () => {
+      syncScope();
+      scheduleDraft();
+    },
+  });
+  repositoryWrap.append(repositoryPicker.root);
+  scopeWrap.append(branchPicker.root);
+
   const payload = (): DraftPayload => {
     const chosen = addingTag ? tagInput.value : tag.value;
+    const scope = branchPicker.getValue() || UNCLASSIFIED;
     return {
-      text: text.value,
-      scope: scope.value,
+      text: editor.getText(),
+      scope,
+      repository: scope === UNCLASSIFIED ? null : repositoryPicker.getValue() || state.repository,
       priority: priority.value as Priority,
       tag: chosen && chosen !== ADD_TAG ? chosen : null,
       remind: remind.checked,
@@ -80,7 +141,6 @@ function boot(): void {
 
   const showValidation = (message: string) => {
     validation.textContent = message;
-    text.setAttribute('aria-invalid', message ? 'true' : 'false');
   };
 
   const syncPriority = () => {
@@ -89,7 +149,24 @@ function boot(): void {
   };
 
   const syncScope = () => {
-    scopeClass(scopeWrap, scope.value !== UNCLASSIFIED);
+    scopeClass(scopeWrap, branchPicker.getValue() !== UNCLASSIFIED);
+  };
+
+  const fillPickers = (next: QuickNoteState) => {
+    repositoryField.hidden = !next.showRepositoryPicker;
+    repositoryPicker.setOptions(
+      next.repositories.map((repo) => ({ id: repo.id, label: repo.label })),
+      next.repository ?? next.repositories[0]?.id ?? '',
+    );
+    branchPicker.setOptions(
+      next.branches.map((branch) => ({
+        id: branch.id,
+        label: branch.deleted ? `${branch.label} (deleted)` : branch.label,
+        hint: branch.current ? 'current' : branch.count ? `${branch.count} notes` : undefined,
+        current: branch.current,
+      })),
+      next.scope,
+    );
   };
 
   const commitTag = () => {
@@ -119,8 +196,11 @@ function boot(): void {
     addingTag = false;
     tagInput.hidden = true;
     tagWrap.hidden = false;
-    text.value = next.text;
-    fillSelect(scope, next.scopes.map((item) => ({ value: item.id, label: item.label })), next.scope);
+    editor.setAttachmentUris(next.attachmentUris);
+    if (editor.getText() !== next.text) {
+      editor.setText(next.text);
+    }
+    fillPickers(next);
     fillSelect(
       priority,
       PRIORITIES.map((id) => ({ value: id, label: PRIORITY_LABEL[id] })),
@@ -143,6 +223,7 @@ function boot(): void {
     syncCustom();
     syncDate();
     saveHint.textContent = next.saveHint;
+    helper.textContent = next.helper;
     returnLine.textContent = next.returnFile
       ? `Esc to close · returns right back to ${next.returnFile}`
       : 'Esc to close · returns right back to the editor';
@@ -150,7 +231,7 @@ function boot(): void {
     syncScope();
     syncCompletionButtons(next);
     showValidation('');
-    text.focus();
+    editor.focus();
   };
 
   const submit = (type: 'save' | 'markDone' | 'reopen') => {
@@ -161,7 +242,7 @@ function boot(): void {
     if (error) {
       showValidation(error);
       if (!draft.text.trim()) {
-        text.focus();
+        editor.focus();
       } else if (draft.remind && draft.interval === 'custom') {
         customMinutes.focus();
       } else if (draft.remind && draft.interval === 'date') {
@@ -178,14 +259,38 @@ function boot(): void {
     post({ type: 'cancel', draft: payload() });
   };
 
-  text.addEventListener('input', () => {
-    showValidation('');
-    scheduleDraft();
-  });
-  scope.addEventListener('change', () => {
-    syncScope();
-    scheduleDraft();
-  });
+  const attachFile = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      showValidation('Only image files can be attached.');
+      return;
+    }
+    try {
+      const prepared = await prepareImage(file);
+      const attached = await requestAttach(prepared);
+      editor.insertImage(attached.id, attached.uri, file.name.replace(/\.[^.]+$/, ''));
+    } catch (error) {
+      showValidation(error instanceof Error ? error.message : 'That image could not be attached.');
+    }
+  };
+
+  const requestAttach = (prepared: { mime: string; dataBase64: string; width: number }) =>
+    new Promise<{ id: string; uri: string }>((resolve, reject) => {
+      pendingImage = resolve;
+      post({
+        type: 'attachImage',
+        mime: prepared.mime,
+        name: 'image',
+        dataBase64: prepared.dataBase64,
+        width: prepared.width,
+      });
+      window.setTimeout(() => {
+        if (pendingImage === resolve) {
+          pendingImage = undefined;
+          reject(new Error('The image could not be attached.'));
+        }
+      }, 8000);
+    });
+
   priority.addEventListener('change', () => {
     syncPriority();
     scheduleDraft();
@@ -247,12 +352,23 @@ function boot(): void {
     updatePickedDateTime();
     scheduleDraft();
   });
+  attachButton.addEventListener('click', () => post({ type: 'pickImage' }));
   required<HTMLButtonElement>('save').addEventListener('click', () => submit('save'));
   required<HTMLButtonElement>('cancel').addEventListener('click', cancel);
   markDoneButton.addEventListener('click', () => submit('markDone'));
   reopenButton.addEventListener('click', () => submit('reopen'));
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      if (repositoryPicker.close() || branchPicker.close()) {
+        event.preventDefault();
+        return;
+      }
+      const preview = document.querySelector('.image-preview');
+      if (preview instanceof HTMLElement && !preview.hidden) {
+        preview.hidden = true;
+        event.preventDefault();
+        return;
+      }
       event.preventDefault();
       cancel();
       return;
@@ -269,7 +385,21 @@ function boot(): void {
     }
     if (message.type === 'invalid') {
       showValidation(message.message);
-      text.focus();
+      editor.focus();
+      return;
+    }
+    if (message.type === 'imageRejected') {
+      showValidation(message.message);
+      pendingImage = undefined;
+      return;
+    }
+    if (message.type === 'imageAttached') {
+      if (pendingImage) {
+        pendingImage({ id: message.id, uri: message.uri });
+        pendingImage = undefined;
+      } else {
+        editor.insertImage(message.id, message.uri, 'image');
+      }
       return;
     }
     if (message.state.revision !== state.revision) {
@@ -347,9 +477,43 @@ function readMinutes(value: string): number | null {
   return Number.isFinite(numeric) ? numeric : null;
 }
 
+async function prepareImage(file: File): Promise<{ mime: string; dataBase64: string; width: number }> {
+  const bitmap = await createImageBitmap(file);
+  const scale = bitmap.width > MAX_WIDTH ? MAX_WIDTH / bitmap.width : 1;
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    throw new Error('That image could not be read.');
+  }
+  context.drawImage(bitmap, 0, 0, width, height);
+  const mime = file.type === 'image/png' || file.type === 'image/gif' || file.type === 'image/webp' ? file.type : 'image/jpeg';
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((result) => (result ? resolve(result) : reject(new Error('That image could not be read.'))), mime, 0.9);
+  });
+  if (blob.size > MAX_BYTES) {
+    throw new Error('Images must be 5 MB or smaller.');
+  }
+  const buffer = await blob.arrayBuffer();
+  return { mime, dataBase64: bufferToBase64(buffer), width };
+}
+
+function bufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary);
+}
+
 const scopeIcon = document.getElementById('scope-icon');
 if (scopeIcon && scopeIcon.childElementCount === 0) {
   scopeIcon.append(svgIcon(ICON.branch, 12));
 }
 
 boot();
+

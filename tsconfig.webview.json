@@ -9,6 +9,8 @@
     "src/views/dom.ts",
     "src/views/vscode-api.ts",
     "src/views/quick-note/client.ts",
+    "src/views/quick-note/picker.ts",
+    "src/views/quick-note/editor.ts",
     "src/views/sidebar/client.ts"
   ]
 }

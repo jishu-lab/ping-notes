@@ -16,8 +16,10 @@ Press `Ctrl+Alt+N` (`Cmd+Alt+N` on Mac), or click **Notes** in the bottom status
 
 ![Quick Note modal](media/screenshots/quick-note.png)
 
-- Type your note as plain text — every other field is optional.
-- Optionally set a **Priority**, **Tag**, **Scope** (current Git branch or **Unclassified**), and **Reminder** (`1m`–`2h`, `Tomorrow`, custom minutes, or **Pick a date…**).
+- Type your note as plain text — every other field is optional. You can also use Markdown for headings, lists, checkboxes, and emphasis; formatting appears as you type.
+- Paste a screenshot, drop an image, or use **Attach image…**. A note can be just an image.
+- Optionally set a **Priority**, **Tag**, **Scope**, and **Reminder** (`1m`–`2h`, `Tomorrow`, custom minutes, or **Pick a date…**).
+- With more than one Git repository, pick the **Repository** and **Branch**. You can also keep a note on the **Whole repository** or leave it **Unclassified**.
 - Press `Ctrl+Enter` to save, or `Esc` to close (unfinished text stays saved as a draft).
 
 ### 2. Browse in the sidebar
@@ -28,6 +30,7 @@ Click the **PingNotes** icon in the Activity Bar to see all your notes.
 
 - Your **current Git branch** stays pinned at the top, sorted by priority or recency.
 - **Unclassified** and **other branches** stay grouped below — switching branches never hides or deletes your notes.
+- With several repositories, notes are grouped by repository and then branch, and **This Branch** only shows notes for the repository and branch you’re on.
 
 ### 3. Act on reminders
 

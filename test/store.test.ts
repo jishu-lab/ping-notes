@@ -315,7 +315,7 @@ test('persistence is atomic and round-trips the documented document', async () =
     const files = await readdir(path.join(dir, 'pingnotes'));
     assert.deepEqual(files, ['notes.json']);
     const saved = JSON.parse(await readFile(file, 'utf8')) as { version: number; notes: Array<Record<string, unknown>> };
-    assert.equal(saved.version, 1);
+    assert.equal(saved.version, 2);
     assert.equal(saved.notes[0]?.priority, 'high');
     assert.equal(saved.notes[0]?.scope, 'feat/auth-flow');
     assert.equal((saved.notes[0]?.reminder as { everyMinutes: number }).everyMinutes, 60);
@@ -361,7 +361,7 @@ test('a corrupt notes file is preserved and does not block a fresh store', async
 test('failed writes roll back in-memory state and do not emit change events', async () => {
   let shouldFail = false;
   let saveCount = 0;
-  let persisted = { version: 1 as const, notes: [] as NoteStore['notes'] extends () => infer R ? R : never };
+  let persisted: NoteDocument = { version: 2, notes: [] };
   const storage: NoteDocumentStorage = {
     async load() {
       return { document: structuredClone(persisted) };
@@ -436,17 +436,17 @@ test('reloadIfChanged picks up external writes to notes.json and ignores self-wr
 });
 
 test('migrateDocument warns and flags unsupportedVersion when opening a newer schema version', () => {
-  const migrated = migrateDocument({ version: 2, notes: [] });
-  assert.equal(migrated.document.version, 1);
-  assert.equal(migrated.unsupportedVersion, 2);
-  assert.match(migrated.warning ?? '', /newer schema version \(2\)/);
+  const migrated = migrateDocument({ version: 3, notes: [] });
+  assert.equal(migrated.document.version, 2);
+  assert.equal(migrated.unsupportedVersion, 3);
+  assert.match(migrated.warning ?? '', /newer schema version \(3\)/);
 });
 
 test('failed load enters read-only mode and refuses mutations until reload succeeds', async () => {
   let failLoad = true;
   let saveCount = 0;
   let persisted: NoteDocument = {
-    version: 1,
+    version: 2,
     notes: [
       {
         id: 'existing-1',
@@ -523,7 +523,7 @@ test('newer schema version keeps store read-only and never downgrades notes.json
     const file = path.join(dir, 'notes.json');
     const rawFuture = JSON.stringify(
       {
-        version: 2,
+        version: 3,
         futureFlag: true,
         notes: [
           {
@@ -549,7 +549,7 @@ test('newer schema version keeps store read-only and never downgrades notes.json
     await store.load();
     assert.equal(store.isReadOnly, true);
     assert.equal(store.readOnlyReason, 'unsupported-schema');
-    assert.match(store.loadWarning ?? '', /newer schema version \(2\)/);
+    assert.match(store.loadWarning ?? '', /newer schema version \(3\)/);
     assert.equal(store.get('v2-note')?.text, 'Created by newer PingNotes');
 
     await assert.rejects(() => store.create(input({ text: 'Should not write' })), NoteStoreReadOnlyError);

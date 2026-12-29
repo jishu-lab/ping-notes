@@ -476,7 +476,8 @@ test('webview html uses a nonce CSP and escapes note text', () => {
   assert.equal(html.includes('unsafe-inline'), false);
   assert.equal(html.includes(attack), false);
   assert.match(html, /\\u003c\/script>/);
-  assert.match(html, /What's on your mind\?/);
+  assert.match(html, /id="editor"/);
+  assert.match(html, /Attach image/);
   assert.match(html, /Nothing here is required/);
   assert.match(html, /id="custom-minutes"/);
   assert.match(html, /body\.vscode-dark/);
@@ -706,6 +707,7 @@ function draftFromNowhere() {
   return {
     text: 'ignored while editing',
     scope: UNCLASSIFIED,
+    repository: undefined,
     priority: 'none' as const,
     remind: false,
     interval: '30min' as const,

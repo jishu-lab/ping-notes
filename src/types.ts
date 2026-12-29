@@ -24,6 +24,7 @@ export interface Note {
   id: string;
   text: string;
   scope: string;
+  repository?: string;
   priority: Priority;
   tag?: string;
   reminder: NoteReminder | null;
@@ -36,6 +37,7 @@ export interface Note {
 export interface NoteDraft {
   text: string;
   scope: string;
+  repository?: string;
   priority: Priority;
   tag?: string;
   remind: boolean;
@@ -47,7 +49,7 @@ export interface NoteDraft {
 }
 
 export interface NoteDocument {
-  version: 1;
+  version: 1 | 2;
   notes: Note[];
   draft?: NoteDraft | null;
 }
@@ -55,6 +57,7 @@ export interface NoteDocument {
 export interface NoteInput {
   text: string;
   scope: string;
+  repository?: string | null;
   priority: Priority;
   tag?: string | null;
   remind: boolean;
@@ -62,4 +65,19 @@ export interface NoteInput {
   customMinutes?: number | null;
   remindDate?: string | null;
   remindTime?: string | null;
+}
+
+export interface GitRepositoryInfo {
+  id: string;
+  name: string;
+  path: string;
+  headName: string | null;
+  branches: string[];
+}
+
+export interface GitWorkspaceState {
+  repositories: GitRepositoryInfo[];
+  activeRepositoryId: string | null;
+  activeBranch: string;
+  discovered: boolean;
 }

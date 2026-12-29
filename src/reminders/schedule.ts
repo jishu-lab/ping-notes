@@ -50,5 +50,11 @@ export function snoozeReminder(note: Note, minutes: number, now: Date): Note {
 }
 
 export function openNotesForScope(notes: readonly Note[], scope: string): Note[] {
-  return notes.filter((note) => isOpen(note) && note.scope === scope);
+  const split = scope.indexOf('\0');
+  if (split < 0) {
+    return notes.filter((note) => isOpen(note) && note.scope === scope);
+  }
+  const repository = scope.slice(0, split);
+  const branch = scope.slice(split + 1);
+  return notes.filter((note) => isOpen(note) && note.scope === branch && note.repository === repository);
 }

@@ -1,6 +1,9 @@
 import { MAX_TOAST_LINES, NOTE_LINE_LIMIT, PRIORITY_RANK } from '../constants';
 import type { Note, Priority } from '../types';
-import { firstLine, scopeLabel } from '../util/text';
+import { scopeLabel } from '../util/text';
+import { firstPlainLine } from '../util/markdown';
+import { scopeDisplayLabel } from '../git/scope';
+import type { GitRepositoryInfo } from '../types';
 
 export type ToastTrigger = 'schedule' | 'workspace' | 'branch';
 
@@ -36,7 +39,7 @@ export function sortForToast(notes: readonly Note[]): Note[] {
 
 export function bundleNotes(
   notes: readonly Note[],
-  options: { trigger: ToastTrigger; showNoteText: boolean },
+  options: { trigger: ToastTrigger; showNoteText: boolean; repositories?: readonly GitRepositoryInfo[] },
 ): ToastModel {
   const ordered = sortForToast(notes);
   const single = ordered.length === 1;
@@ -44,7 +47,7 @@ export function bundleNotes(
   const actions = actionsFor(single, anyReminder);
   const showText = options.showNoteText && ordered.length > 0;
   const lines = showText
-    ? ordered.slice(0, single ? 1 : MAX_TOAST_LINES).map((note) => formatLine(note, !single))
+    ? ordered.slice(0, single ? 1 : MAX_TOAST_LINES).map((note) => formatLine(note, !single, options.repositories ?? []))
     : [];
   const hidden = ordered.length - MAX_TOAST_LINES;
   const overflow = showText && !single && hidden > 0 ? overflowLine(hidden) : null;
@@ -112,9 +115,12 @@ function toastTitle(notes: readonly Note[], _trigger: ToastTrigger, single: bool
   return 'PingNotes';
 }
 
-function formatLine(note: Note, multi: boolean): string {
-  const text = firstLine(note.text, NOTE_LINE_LIMIT);
-  const scope = scopeLabel(note.scope);
+function formatLine(note: Note, multi: boolean, repositories: readonly GitRepositoryInfo[]): string {
+  const text = firstPlainLine(note.text, NOTE_LINE_LIMIT);
+  const scope =
+    repositories.length > 1
+      ? scopeDisplayLabel(note.scope, note.repository, repositories)
+      : scopeLabel(note.scope);
   const badge = priorityBadge(note.priority);
   if (!multi) {
     const tag = note.tag ? ` · ${note.tag}` : '';

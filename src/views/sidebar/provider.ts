@@ -1,6 +1,11 @@
+import { existsSync } from 'node:fs';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { STORAGE_KEYS } from '../../constants';
+import type { GitWorkspaceState } from '../../types';
 import type { NoteStore } from '../../store/note-store';
+import { attachmentsDir } from '../../store/attachments';
+import { parseScopeKey } from '../../git/scope';
 import { NoteNotFoundError, NoteStoreReadOnlyError } from '../../util/errors';
 import { noopLogger, runSafely, type Logger } from '../../util/logger';
 import { createNonce } from '../../util/nonce';
@@ -17,6 +22,8 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
     private readonly context: vscode.ExtensionContext,
     private readonly store: NoteStore,
     private readonly currentBranch: () => string,
+    private readonly gitState: () => GitWorkspaceState,
+    private readonly notesPath: string,
     private readonly openQuickNote: (noteId?: string) => void,
     private readonly flash: (message: string) => void,
     private readonly logger: Logger = noopLogger,
@@ -27,7 +34,10 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
     this.view = webviewView;
     webviewView.webview.options = {
       enableScripts: true,
-      localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist')],
+      localResourceRoots: [
+        vscode.Uri.joinPath(this.context.extensionUri, 'dist'),
+        vscode.Uri.file(attachmentsDir(this.notesPath)),
+      ],
     };
     webviewView.webview.html = this.html(webviewView.webview);
     this.viewSubscriptions = [
@@ -74,10 +84,32 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
   private viewState(): SidebarViewState {
     const ui = this.ui();
     return {
-      model: sidebarModelFor(this.store.notes(), ui, this.currentBranch(), new Date()),
+      model: sidebarModelFor(this.store.notes(), ui, this.currentBranch(), new Date(), this.gitState()),
       expanded: ui.expanded,
       captureHint: process.platform === 'darwin' ? 'Cmd+Alt+N' : 'Ctrl+Alt+N',
+      thumbnails: this.thumbnails(this.view?.webview),
     };
+  }
+
+  private thumbnails(webview: vscode.Webview | undefined): Record<string, string> {
+    if (!webview) {
+      return {};
+    }
+    const uris: Record<string, string> = {};
+    for (const note of this.store.notes()) {
+      const id = /attachment:([A-Za-z0-9._-]+)/.exec(note.text)?.[1];
+      if (!id || uris[id]) {
+        continue;
+      }
+      for (const ext of ['png', 'jpg', 'jpeg', 'gif', 'webp']) {
+        const filePath = path.join(attachmentsDir(this.notesPath), `${id}.${ext}`);
+        if (existsSync(filePath)) {
+          uris[id] = webview.asWebviewUri(vscode.Uri.file(filePath)).toString();
+          break;
+        }
+      }
+    }
+    return uris;
   }
 
   private async onMessage(message: unknown): Promise<void> {
@@ -96,7 +128,7 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
       this.openQuickNote(parsed.id);
       return;
     }
-    if (parsed.type === 'filter' || parsed.type === 'tag' || parsed.type === 'sort' || parsed.type === 'toggleBranch') {
+    if (parsed.type === 'filter' || parsed.type === 'tag' || parsed.type === 'sort' || parsed.type === 'toggleBranch' || parsed.type === 'toggleRepo') {
       await this.updateUi(applySidebarMessage(this.ui(), parsed));
       return;
     }
@@ -120,8 +152,9 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
         return;
       }
       if (parsed.type === 'move') {
-        await this.store.move(parsed.id, parsed.scope);
-        this.flash(parsed.scope === 'unclassified' ? 'Moved to Unclassified' : `Moved to ${parsed.scope}`);
+        const parsedScope = parseScopeKey(parsed.scope);
+        await this.store.move(parsed.id, parsedScope.scope, parsed.repository ?? parsedScope.repository);
+        this.flash(parsedScope.scope === 'unclassified' ? 'Moved to Unclassified' : `Moved to ${parsedScope.scope}`);
         return;
       }
       await this.store.setPriority(parsed.id, parsed.priority);

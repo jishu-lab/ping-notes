@@ -6,6 +6,10 @@ export function notesFilePath(storagePath: string | undefined, globalStoragePath
   return path.join(storagePath ?? globalStoragePath, 'pingnotes', 'notes.json');
 }
 
+export function notesBackupPath(notesPath: string, stamp = Date.now()): string {
+  return `${notesPath}.backup-v1-${stamp}`;
+}
+
 export function legacyNotesFilePath(storagePath: string | undefined, globalStoragePath: string): string {
   return path.join(storagePath ?? globalStoragePath, 'mindpin', 'notes.json');
 }

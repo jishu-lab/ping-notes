@@ -140,6 +140,27 @@ button { cursor: pointer; }
   color: var(--vscode-foreground);
   opacity: 0.75;
 }
+.thumb {
+  display: block;
+  width: 48px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 3px;
+  margin-bottom: 4px;
+}
+.image-indicator {
+  display: inline-block;
+  margin-bottom: 3px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+.repo-group { margin: 0 0 12px; }
+.repo-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+}
 .note {
   position: relative;
   display: grid;

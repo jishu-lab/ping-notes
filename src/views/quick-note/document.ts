@@ -24,14 +24,21 @@ export function renderQuickNoteHtml(options: {
       <h1>${NOTE_ICON} Quick Note</h1>
       <p>Nothing here is required — just write and save</p>
     </div>
-    <textarea id="text" rows="4" placeholder="What's on your mind?" aria-label="Note" spellcheck="true"></textarea>
+    <div id="editor" class="editor-host" aria-label="Note"></div>
+    <div class="editor-tools">
+      <button type="button" id="attach-image" class="attach-image">Attach image…</button>
+      <span class="attach-hint">Paste or drop a screenshot here</span>
+    </div>
     <div id="validation" class="validation" role="alert"></div>
     <div class="fields">
+      <label class="field" id="repository-field" hidden>
+        <span class="field-label">Repository:</span>
+        <span class="select-wrap" id="repository-wrap"></span>
+      </label>
       <label class="field">
-        <span class="field-label">Scope:</span>
+        <span class="field-label">Branch:</span>
         <span class="select-wrap" id="scope-wrap">
           <span class="adornment" id="scope-icon"></span>
-          <select id="scope" aria-label="Scope"></select>
         </span>
       </label>
       <label class="field">
@@ -49,7 +56,7 @@ export function renderQuickNoteHtml(options: {
         <input id="tag-input" class="tag-input" hidden placeholder="New tag" aria-label="New tag" autocomplete="off">
       </label>
     </div>
-    <p class="helper">Scope defaults to your current branch · pick "Unclassified" if it's not tied to one.</p>
+    <p class="helper" id="helper">Scope defaults to your current branch · pick "Unclassified" if it's not tied to one.</p>
     <div class="divider"></div>
     <div class="remind-row">
       <label class="remind">

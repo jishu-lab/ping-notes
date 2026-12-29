@@ -3,6 +3,9 @@ import { BRANCH_TOAST_COOLDOWN_MS, UNCLASSIFIED } from '../constants';
 export interface RepoRef {
   rootUri: string;
   headName: string | null;
+  branches?: string[];
+  path?: string;
+  name?: string;
 }
 
 export function selectRepository(repos: readonly RepoRef[], activeDocumentUri: string | undefined): RepoRef | undefined {

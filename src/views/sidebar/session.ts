@@ -1,5 +1,6 @@
 import { buildSidebar, type SidebarModel } from './grouping';
-import type { Note, ScopeFilter, SortMode } from '../../types';
+import type { GitWorkspaceState, Note, ScopeFilter, SortMode } from '../../types';
+import { parseScopeKey } from '../../git/scope';
 import type { SidebarToHost } from '../messages';
 
 export interface SidebarUiState {
@@ -38,6 +39,13 @@ export function applySidebarMessage(ui: SidebarUiState, message: SidebarToHost):
       : [...ui.expanded, message.scope];
     return { ...ui, expanded };
   }
+  if (message.type === 'toggleRepo') {
+    const key = `repo:${message.id}`;
+    const expanded = ui.expanded.includes(key)
+      ? ui.expanded.filter((scope) => scope !== key)
+      : [...ui.expanded, key];
+    return { ...ui, expanded };
+  }
   return ui;
 }
 
@@ -46,9 +54,13 @@ export function sidebarModelFor(
   ui: SidebarUiState,
   currentBranch: string,
   now: Date,
+  git?: GitWorkspaceState,
 ): SidebarModel {
+  const parsed = parseScopeKey(currentBranch);
   return buildSidebar(notes, {
-    currentBranch,
+    currentBranch: git?.discovered ? git.activeBranch : parsed.repository ? parsed.scope : currentBranch,
+    currentRepository: git?.activeRepositoryId ?? parsed.repository ?? null,
+    repositories: git?.repositories ?? [],
     scopeFilter: ui.scopeFilter,
     tagFilter: ui.tag,
     sort: ui.sort,
@@ -67,6 +79,22 @@ export function visibleNoteTitles(model: SidebarModel): string[] {
   for (const branch of model.others?.branches ?? []) {
     for (const note of branch.notes) {
       titles.push(note.title);
+    }
+  }
+  for (const note of model.whole?.notes ?? []) {
+    titles.push(note.title);
+  }
+  for (const repo of model.repositories ?? []) {
+    for (const note of repo.pinned?.notes ?? []) {
+      titles.push(note.title);
+    }
+    for (const note of repo.whole?.notes ?? []) {
+      titles.push(note.title);
+    }
+    for (const branch of repo.branches) {
+      for (const note of branch.notes) {
+        titles.push(note.title);
+      }
     }
   }
   return titles;

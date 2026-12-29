@@ -152,7 +152,7 @@ test('quick note modal stays responsive and reports error when store is read-onl
   const { dir, cleanup } = await tempDir();
   try {
     const file = path.join(dir, 'notes.json');
-    await writeFile(file, JSON.stringify({ version: 2, notes: [] }), 'utf8');
+    await writeFile(file, JSON.stringify({ version: 3, notes: [] }), 'utf8');
     const store = testStore(file);
     await store.load();
 
@@ -173,7 +173,7 @@ test('quick note modal stays responsive and reports error when store is read-onl
       draft: draftFrom('Blocked save'),
     });
     assert.equal(saveResult.status, 'invalid');
-    assert.match(saveResult.message, /newer schema version \(2\)/);
+    assert.match(saveResult.message, /newer schema version \(3\)/);
   } finally {
     await cleanup();
   }
@@ -183,6 +183,7 @@ function draftFrom(text: string): DraftPayload {
   return {
     text,
     scope: 'feat/auth-flow',
+    repository: null,
     priority: 'none',
     tag: null,
     remind: true,

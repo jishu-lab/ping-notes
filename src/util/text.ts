@@ -1,9 +1,14 @@
-import { PRIORITIES, PRIORITY_COMPACT, PRIORITY_LABEL, UNCLASSIFIED } from '../constants';
+import { PRIORITIES, PRIORITY_COMPACT, PRIORITY_LABEL, UNCLASSIFIED, WHOLE_REPOSITORY } from '../constants';
 import type { Priority } from '../types';
+import { noteHasImage } from './markdown';
 
 export function normalizeText(text: string): string | null {
   const normalized = text.replace(/\r\n/g, '\n').trim();
   return normalized.length > 0 ? normalized : null;
+}
+
+export function noteHasSavableContent(text: string): boolean {
+  return Boolean(normalizeText(text)) || noteHasImage(text);
 }
 
 export function normalizeTag(tag: string | null | undefined): string | undefined {
@@ -25,6 +30,9 @@ export function normalizeScope(scope: string | null | undefined): string {
   if (!value || value.toLowerCase() === UNCLASSIFIED) {
     return UNCLASSIFIED;
   }
+  if (value.toLowerCase() === WHOLE_REPOSITORY || value.toLowerCase() === 'whole repository') {
+    return WHOLE_REPOSITORY;
+  }
   return value;
 }
 
@@ -33,7 +41,13 @@ export function normalizePriority(value: unknown): Priority {
 }
 
 export function scopeLabel(scope: string): string {
-  return scope === UNCLASSIFIED ? 'Unclassified' : scope;
+  if (scope === UNCLASSIFIED) {
+    return 'Unclassified';
+  }
+  if (scope === WHOLE_REPOSITORY) {
+    return 'Whole repository';
+  }
+  return scope;
 }
 
 export function priorityLabel(priority: Priority, compact = false): string {

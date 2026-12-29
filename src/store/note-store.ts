@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import type { IntervalId, Note, NoteDocument, NoteDraft, NoteInput, Priority } from '../types';
+import type { GitRepositoryInfo, IntervalId, Note, NoteDocument, NoteDraft, NoteInput, Priority } from '../types';
 import {
   NoteNotFoundError,
   NoteStoreReadOnlyError,
   NoteValidationError,
   type StoreReadOnlyReason,
 } from '../util/errors';
-import { normalizePriority, normalizeScope, normalizeTag, normalizeText } from '../util/text';
+import { normalizePriority, normalizeScope, normalizeTag, normalizeText, noteHasSavableContent } from '../util/text';
+import { isUnclassifiedScope, normalizeRepository } from '../git/scope';
+import { migrateNotesToRepositories } from '../git/migrate';
+import { copyFile } from 'node:fs/promises';
+import { notesBackupPath } from './paths';
 import { validateNoteInput } from '../util/validation';
 import {
   buildReminder,
@@ -130,6 +134,37 @@ export class NoteStore {
     return this.document.draft ? structuredClone(this.document.draft) : null;
   }
 
+  get schemaVersion(): 1 | 2 {
+    return this.document.version === 1 ? 1 : 2;
+  }
+
+  migrateRepositories(repositories: readonly GitRepositoryInfo[], notesPath?: string): Promise<boolean> {
+    return this.enqueue(async () => {
+      if (this.readOnlyState) {
+        return false;
+      }
+      if (this.document.version !== 1 && this.document.notes.every((note) => note.repository || isUnclassifiedScope(note.scope))) {
+        return false;
+      }
+      const migrated = migrateNotesToRepositories(this.document, repositories);
+      if (!migrated.changed && this.document.version === 2) {
+        return false;
+      }
+      if (notesPath) {
+        try {
+          await copyFile(notesPath, notesBackupPath(notesPath));
+        } catch {
+          // Continue even if the backup cannot be written; migration still upgrades in memory.
+        }
+      }
+      const saved = await this.storage.save(migrated.document);
+      this.document = migrated.document;
+      this.lastMtimeMs = saved.mtimeMs;
+      this.emit();
+      return true;
+    });
+  }
+
   create(input: NoteInput): Promise<Note> {
     return this.mutate((doc, now) => {
       const note = this.buildNote(input, now);
@@ -236,14 +271,21 @@ export class NoteStore {
     });
   }
 
-  move(id: string, scope: string): Promise<Note> {
+  move(id: string, scope: string, repository?: string | null): Promise<Note> {
     return this.mutate((doc, now) => {
       const index = indexOfNote(doc, id);
+      const nextScope = normalizeScope(scope);
       const next: Note = {
         ...doc.notes[index],
-        scope: normalizeScope(scope),
+        scope: nextScope,
         updatedAt: now.toISOString(),
       };
+      const nextRepo = isUnclassifiedScope(nextScope) ? undefined : normalizeRepository(repository ?? doc.notes[index].repository);
+      if (nextRepo) {
+        next.repository = nextRepo;
+      } else {
+        delete next.repository;
+      }
       doc.notes[index] = next;
       return next;
     });
@@ -290,7 +332,7 @@ export class NoteStore {
     return this.enqueue(async () => {
       const reloaded = await this.syncBeforeWrite();
       const nextDoc = structuredClone(this.document);
-      if (draft && draft.text.trim()) {
+      if (draft && (draft.text.trim() || noteHasSavableContent(draft.text))) {
         nextDoc.draft = {
           text: draft.text.replace(/\r\n/g, '\n'),
           scope: normalizeScope(draft.scope),
@@ -300,6 +342,10 @@ export class NoteStore {
           interval: draft.interval,
           updatedAt: draft.updatedAt,
         };
+        const draftRepo = isUnclassifiedScope(nextDoc.draft.scope) ? undefined : normalizeRepository(draft.repository);
+        if (draftRepo) {
+          nextDoc.draft.repository = draftRepo;
+        }
         if (typeof draft.customMinutes === 'number') {
           nextDoc.draft.customMinutes = draft.customMinutes;
         }
@@ -343,15 +389,16 @@ export class NoteStore {
       throw new NoteValidationError(validationError);
     }
     const text = normalizeText(input.text);
-    if (!text) {
-      throw new NoteValidationError('A note needs a few words before it can be saved.');
+    if (!text || !noteHasSavableContent(input.text)) {
+      throw new NoteValidationError('A note needs a few words or an image before it can be saved.');
     }
     const createdAt = existing?.createdAt ?? now.toISOString();
     const reminder = this.resolveReminder(existing, input, now);
+    const scope = normalizeScope(input.scope);
     const note: Note = {
       id: existing?.id ?? this.options.newId?.() ?? randomUUID(),
       text,
-      scope: normalizeScope(input.scope),
+      scope,
       priority: normalizePriority(input.priority),
       reminder: reminder.reminder,
       createdAt,
@@ -359,6 +406,12 @@ export class NoteStore {
       completedAt: existing?.completedAt ?? null,
       snoozedUntil: reminder.snoozedUntil,
     };
+    const repository = isUnclassifiedScope(scope)
+      ? undefined
+      : normalizeRepository(input.repository ?? existing?.repository);
+    if (repository) {
+      note.repository = repository;
+    }
     const tag = normalizeTag(input.tag);
     if (tag) {
       note.tag = tag;
@@ -491,14 +544,19 @@ export function draftFromInput(input: NoteInput, now: Date): NoteDraft | null {
   if (!input.text.trim()) {
     return null;
   }
+  const scope = normalizeScope(input.scope);
   const draft: NoteDraft = {
     text: input.text.replace(/\r\n/g, '\n'),
-    scope: normalizeScope(input.scope),
+    scope,
     priority: normalizePriority(input.priority),
     remind: input.remind,
     interval: input.interval,
     updatedAt: now.toISOString(),
   };
+  const repository = isUnclassifiedScope(scope) ? undefined : normalizeRepository(input.repository);
+  if (repository) {
+    draft.repository = repository;
+  }
   if (input.interval === 'custom' && typeof input.customMinutes === 'number') {
     draft.customMinutes = input.customMinutes;
   }
