@@ -1,7 +1,7 @@
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, indentWithTab, redo, undo } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
-import { EditorState, RangeSetBuilder, type Extension } from '@codemirror/state';
+import { EditorState, Prec, RangeSetBuilder, type Extension } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -12,7 +12,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown';
+import { backspaceEmptyListItem, continueOrExitList } from './list-commands';
 
 export interface LiveEditor {
   view: EditorView;
@@ -28,6 +28,7 @@ export interface LiveEditorOptions {
   parent: HTMLElement;
   nonce: string;
   placeholder: string;
+  initialText?: string;
   attachmentUris: Record<string, string>;
   onChange: () => void;
   onAttachRequest: () => void;
@@ -63,23 +64,24 @@ export function createLiveEditor(options: LiveEditorOptions): LiveEditor {
     { decorations: (plugin) => plugin.decorations },
   );
 
-  const view = new EditorView({
-    parent: options.parent,
-    state: EditorState.create({
-      doc: '',
-      extensions: [
+  const extensions: Extension[] = [
         history(),
-        markdown({ base: markdownLanguage }),
+        markdown({ base: markdownLanguage, addKeymap: false }),
         placeholder(options.placeholder),
         EditorView.cspNonce.of(options.nonce),
         EditorView.lineWrapping,
         hideMarks,
-        keymap.of([
-          { key: 'Enter', run: continueOrExitList },
-          ...defaultKeymap,
-          ...historyKeymap,
-          indentWithTab,
-        ]),
+        Prec.highest(
+          keymap.of([
+            { key: 'Enter', run: continueOrExitList },
+            { key: 'Backspace', run: backspaceEmptyListItem },
+            { key: 'Mod-z', run: consumeUndo, preventDefault: true, stopPropagation: true },
+            { key: 'Mod-y', run: consumeRedo, preventDefault: true, stopPropagation: true },
+            { key: 'Mod-Shift-z', run: consumeRedo, preventDefault: true, stopPropagation: true },
+            { key: 'Ctrl-Shift-z', run: consumeRedo, preventDefault: true, stopPropagation: true },
+          ]),
+        ),
+        keymap.of([...defaultKeymap, indentWithTab]),
         EditorView.domEventHandlers({
           paste(event) {
             const file = imageFromClipboard(event.clipboardData);
@@ -148,7 +150,13 @@ export function createLiveEditor(options: LiveEditorOptions): LiveEditor {
           }
         }),
         theme,
-      ],
+  ];
+
+  const view = new EditorView({
+    parent: options.parent,
+    state: EditorState.create({
+      doc: options.initialText ?? '',
+      extensions,
     }),
   });
 
@@ -160,10 +168,16 @@ export function createLiveEditor(options: LiveEditorOptions): LiveEditor {
       return view.state.doc.toString();
     },
     setText(text: string) {
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: text },
-        selection: { anchor: Math.min(text.length, text.length) },
-      });
+      if (view.state.doc.toString() === text) {
+        return;
+      }
+      view.setState(
+        EditorState.create({
+          doc: text,
+          selection: { anchor: text.length },
+          extensions,
+        }),
+      );
     },
     setAttachmentUris(next: Record<string, string>) {
       Object.assign(uris, next);
@@ -409,16 +423,14 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
   return builder.finish();
 }
 
-function continueOrExitList(view: EditorView): boolean {
-  const line = view.state.doc.lineAt(view.state.selection.main.head);
-  if (/^\s*[-*+]\s+\[[ xX]\]\s*$/.test(line.text) && view.state.selection.main.empty) {
-    view.dispatch({
-      changes: { from: line.from, to: line.to, insert: '' },
-      selection: { anchor: line.from },
-    });
-    return true;
-  }
-  return insertNewlineContinueMarkup(view);
+function consumeUndo(view: EditorView): boolean {
+  undo(view);
+  return true;
+}
+
+function consumeRedo(view: EditorView): boolean {
+  redo(view);
+  return true;
 }
 
 function linkTextEnd(view: EditorView, from: number, to: number): number {

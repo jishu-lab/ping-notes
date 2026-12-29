@@ -108,6 +108,37 @@ export function createSearchPicker(options: {
       });
       list.append(row);
     });
+    revealActive();
+  };
+
+  const revealActive = () => {
+    const row = list.querySelector('.search-picker-option.active');
+    if (row instanceof HTMLElement) {
+      row.scrollIntoView({ block: 'nearest' });
+    }
+  };
+
+  const placePanel = () => {
+    const rect = button.getBoundingClientRect();
+    const margin = 8;
+    const width = Math.max(rect.width, 280);
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+    panel.style.position = 'fixed';
+    panel.style.left = `${left}px`;
+    panel.style.minWidth = `${width}px`;
+    panel.style.right = 'auto';
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const available = Math.max(140, (openUp ? spaceAbove : spaceBelow) - 8);
+    list.style.maxHeight = `${Math.min(280, available - 40)}px`;
+    if (openUp) {
+      panel.style.top = 'auto';
+      panel.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+    } else {
+      panel.style.bottom = 'auto';
+      panel.style.top = `${rect.bottom + 4}px`;
+    }
   };
 
   const openPanel = (seed?: string) => {
@@ -116,9 +147,18 @@ export function createSearchPicker(options: {
     button.setAttribute('aria-expanded', 'true');
     search.value = seed ?? '';
     active = Math.max(0, filtered().findIndex((item) => item.id === value));
+    if (seed) {
+      active = 0;
+    }
     renderList();
+    placePanel();
     search.focus();
-    search.select();
+    if (seed) {
+      const end = search.value.length;
+      search.setSelectionRange(end, end);
+    } else {
+      search.select();
+    }
   };
 
   const closePanel = () => {
@@ -168,12 +208,14 @@ export function createSearchPicker(options: {
       event.preventDefault();
       active = Math.min(rows.length - 1, active + 1);
       renderList();
+      revealActive();
       return;
     }
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       active = Math.max(0, active - 1);
       renderList();
+      revealActive();
       return;
     }
     if (event.key === 'Enter') {
@@ -204,6 +246,11 @@ export function createSearchPicker(options: {
   document.addEventListener('mousedown', (event) => {
     if (open && event.target instanceof Node && !root.contains(event.target)) {
       closePanel();
+    }
+  });
+  window.addEventListener('resize', () => {
+    if (open) {
+      placePanel();
     }
   });
 

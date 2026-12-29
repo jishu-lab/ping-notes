@@ -68,6 +68,7 @@ function boot(): void {
     parent: editorHost,
     nonce: state.cspNonce,
     placeholder: "What's on your mind?",
+    initialText: state.text,
     attachmentUris: state.attachmentUris,
     onChange: () => {
       showValidation('');

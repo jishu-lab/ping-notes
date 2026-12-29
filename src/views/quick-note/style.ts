@@ -112,11 +112,12 @@ button { cursor: pointer; }
 }
 .cm-image.selected .cm-image-actions { display: flex; }
 .cm-image-actions button {
-  border: none;
+  border: 1px solid var(--vscode-widget-border, rgba(0, 0, 0, 0.28));
   border-radius: 3px;
   padding: 2px 6px;
-  background: var(--vscode-button-secondaryBackground);
-  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground, #3a3d41);
+  color: var(--vscode-button-secondaryForeground, #ffffff);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   font-size: 11px;
 }
 .image-toolbar { display: none !important; }
@@ -148,11 +149,11 @@ button { cursor: pointer; }
 }
 .image-toolbar[hidden], .image-preview[hidden] { display: none; }
 .image-toolbar button {
-  border: none;
+  border: 1px solid var(--vscode-widget-border, rgba(0, 0, 0, 0.28));
   border-radius: 3px;
   padding: 2px 6px;
-  background: var(--vscode-button-secondaryBackground);
-  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground, #3a3d41);
+  color: var(--vscode-button-secondaryForeground, #ffffff);
   font-size: 11px;
 }
 .image-preview {
@@ -183,8 +184,8 @@ button { cursor: pointer; }
 }
 .select-wrap.has-adornment .search-picker-button { padding-left: 24px; }
 .search-picker-panel {
-  position: absolute;
-  z-index: 6;
+  position: fixed;
+  z-index: 20;
   top: calc(100% + 4px);
   left: 0;
   min-width: 280px;
@@ -204,7 +205,7 @@ button { cursor: pointer; }
   color: var(--vscode-input-foreground);
   padding: 0 8px;
 }
-.search-picker-list { max-height: 220px; overflow: auto; }
+.search-picker-list { max-height: 280px; overflow: auto; }
 .search-picker-option {
   display: flex;
   justify-content: space-between;
@@ -230,11 +231,17 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 .search-picker-option mark {
-  background: transparent;
-  color: var(--vscode-textLink-foreground);
+  background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.38));
+  color: inherit;
   font-weight: 700;
-  padding: 0;
+  padding: 0 1px;
   margin: 0;
+  border-radius: 2px;
+}
+.search-picker-option.active mark,
+.search-picker-option:hover mark {
+  background: var(--vscode-editor-findMatchBackground, #ea5c00);
+  color: var(--vscode-editor-findMatchForeground, #ffffff);
 }
 .search-picker-hint, .search-picker-empty {
   color: var(--vscode-descriptionForeground);
@@ -254,8 +261,8 @@ button { cursor: pointer; }
   align-items: center;
   margin-top: 14px;
 }
-.card { overflow: hidden; }
-.fields { max-width: 100%; }
+.card { overflow: visible; }
+.fields { max-width: 100%; overflow: visible; }
 .field {
   display: flex;
   align-items: center;
