@@ -60,6 +60,12 @@ export class QuickNotePanel implements vscode.Disposable {
     });
   }
 
+  refreshGit(): void {
+    if (this.panel) {
+      this.postState();
+    }
+  }
+
   async open(noteId?: string): Promise<void> {
     if (noteId && !this.store.get(noteId)) {
       noteId = undefined;

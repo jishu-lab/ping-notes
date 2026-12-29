@@ -188,6 +188,34 @@ function boot(): void {
     scopeClass(scopeWrap, branchPicker.getValue() !== UNCLASSIFIED);
   };
 
+  const syncGit = (next: QuickNoteState) => {
+    const repository = repositoryPicker.getValue() || next.repository;
+    const scope = branchPicker.getValue() || next.scope;
+    state = {
+      ...state,
+      repositories: next.repositories,
+      branches: next.branches,
+      repoBranches: next.repoBranches,
+      repoHeads: next.repoHeads,
+      showRepositoryPicker: next.showRepositoryPicker,
+      repository,
+      scope,
+    };
+    fillPickers(state);
+    const repoId = repositoryPicker.getValue();
+    const branches = repoId ? (state.repoBranches[repoId] ?? state.branches) : state.branches;
+    branchPicker.setOptions(
+      branches.map((branch) => ({
+        id: branch.id,
+        label: branch.deleted ? `${branch.label} (deleted)` : branch.label,
+        hint: branch.current ? 'current' : branch.count ? `${branch.count} ${branch.count === 1 ? 'note' : 'notes'}` : undefined,
+        current: branch.current,
+      })),
+      scope,
+    );
+    syncScope();
+  };
+
   const fillPickers = (next: QuickNoteState) => {
     repositoryField.hidden = !next.showRepositoryPicker;
     const repoOptions = next.repositories.map((repo) => ({ id: repo.id, label: repo.label }));
@@ -446,7 +474,9 @@ function boot(): void {
     }
     if (message.state.revision !== state.revision) {
       apply(message.state);
+      return;
     }
+    syncGit(message.state);
   });
 
   function syncIntervalOptions(): void {

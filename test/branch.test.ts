@@ -36,6 +36,10 @@ test('a non-file view keeps the last active file for repository selection', () =
     selectRepository(repos, documentUriForRepository(undefined, 'file:///workspace/storefront/vendor/lib.ts'))?.headName,
     'main',
   );
+  assert.equal(
+    documentUriForRepository('vscode-webview://quick-note', undefined, ['file:///workspace/storefront/src/auth.service.ts']),
+    'file:///workspace/storefront/src/auth.service.ts',
+  );
 });
 
 test('a missing branch name defaults the scope to unclassified', () => {

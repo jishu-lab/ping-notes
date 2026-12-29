@@ -25,11 +25,15 @@ export function selectRepository(repos: readonly RepoRef[], activeDocumentUri: s
 export function documentUriForRepository(
   activeDocumentUri: string | undefined,
   lastFileUri: string | undefined,
+  visibleFileUris: readonly string[] = [],
 ): string | undefined {
   if (isFileDocumentUri(activeDocumentUri)) {
     return activeDocumentUri;
   }
-  return lastFileUri ?? activeDocumentUri;
+  if (isFileDocumentUri(lastFileUri)) {
+    return lastFileUri;
+  }
+  return visibleFileUris.find((uri) => isFileDocumentUri(uri)) ?? activeDocumentUri;
 }
 
 export function isFileDocumentUri(uri: string | undefined): boolean {
