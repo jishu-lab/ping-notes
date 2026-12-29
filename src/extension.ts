@@ -129,11 +129,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     branches.onDidChangeState(() => {
       sidebar.refresh();
+      quickNote.refreshGit();
     }),
     branches.onDidSettleDiscovery((git) => {
       runSafely(logger, 'store.migrateRepositories', async () => {
         await store.migrateRepositories(git.repositories, notesPath);
         sidebar.refresh();
+        quickNote.refreshGit();
       });
     }),
     configService.onDidChange(() => {

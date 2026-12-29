@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { GIT_DISCOVERY_SETTLE_MS, GIT_DISCOVERY_TIMEOUT_MS, UNCLASSIFIED } from '../constants';
 import type { GitRepositoryInfo, GitWorkspaceState } from '../types';
 import { noopLogger, type Logger } from '../util/logger';
-import { currentScope, documentUriForRepository, selectRepository } from './branch';
+import { currentScope, documentUriForRepository, isFileDocumentUri, selectRepository } from './branch';
 import { GIT_REF_HEAD, type GitApi, type GitExtensionApi, type GitRepository } from './api';
 import { scopeKey } from './scope';
 
@@ -187,10 +187,25 @@ export class BranchTracker implements vscode.Disposable {
     if (this.lastFileUri) {
       return;
     }
-    const visible = vscode.window.visibleTextEditors.find((editor) => editor.document.uri.scheme === 'file');
+    const visible = this.visibleFileUris()[0];
     if (visible) {
-      this.lastFileUri = visible.document.uri.toString();
+      this.lastFileUri = visible;
     }
+  }
+
+  private visibleFileUris(): string[] {
+    const uris = vscode.window.visibleTextEditors
+      .map((editor) => editor.document.uri.toString())
+      .filter((uri) => isFileDocumentUri(uri));
+    for (const group of vscode.window.tabGroups.all) {
+      for (const tab of group.tabs) {
+        const input = tab.input;
+        if (input instanceof vscode.TabInputText && isFileDocumentUri(input.uri.toString())) {
+          uris.push(input.uri.toString());
+        }
+      }
+    }
+    return uris;
   }
 
   private publish(): void {
@@ -205,6 +220,7 @@ export class BranchTracker implements vscode.Disposable {
     const active = documentUriForRepository(
       vscode.window.activeTextEditor?.document.uri.toString(),
       this.lastFileUri,
+      this.visibleFileUris(),
     );
     const selected = selectRepository(repos, active);
     this.activeRepositoryId = selected?.rootUri ?? this.repositories[0]?.id ?? null;

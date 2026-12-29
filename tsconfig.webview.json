@@ -11,6 +11,9 @@
     "src/views/quick-note/client.ts",
     "src/views/quick-note/picker.ts",
     "src/views/quick-note/editor.ts",
+    "src/views/quick-note/list-commands.ts",
+    "src/util/links.ts",
+    "src/util/markdown.ts",
     "src/views/sidebar/client.ts"
   ]
 }

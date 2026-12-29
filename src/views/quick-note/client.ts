@@ -2,6 +2,7 @@ import { PRIORITIES, PRIORITY_LABEL, UNCLASSIFIED } from '../../constants';
 import type { IntervalId, Priority } from '../../types';
 import { validateNoteInput } from '../../util/validation';
 import { attachmentIdsInText } from '../../util/markdown';
+import { openableExternalUrl } from '../../util/links';
 import { ICON, svgIcon } from '../dom';
 import {
   parseHostToQuickNote,
@@ -45,7 +46,6 @@ function boot(): void {
   const scopeWrap = required<HTMLElement>('scope-wrap');
   const repositoryField = required<HTMLElement>('repository-field');
   const repositoryWrap = required<HTMLElement>('repository-wrap');
-  const helper = required<HTMLElement>('helper');
   const markDoneButton = required<HTMLButtonElement>('mark-done');
   const reopenButton = required<HTMLButtonElement>('reopen');
   const attachButton = required<HTMLButtonElement>('attach-image');
@@ -85,6 +85,12 @@ function boot(): void {
     onDropUris: (uris) => {
       post({ type: 'dropUris', uris });
     },
+    onOpenLink: (href) => {
+      if (openableExternalUrl(href)) {
+        post({ type: 'openLink', href });
+      }
+    },
+    openLinkHint: state.saveHint.startsWith('Cmd') ? 'Cmd+click to open' : 'Ctrl+click to open',
   });
 
   const allowDrop = (event: DragEvent) => {
@@ -182,6 +188,34 @@ function boot(): void {
     scopeClass(scopeWrap, branchPicker.getValue() !== UNCLASSIFIED);
   };
 
+  const syncGit = (next: QuickNoteState) => {
+    const repository = repositoryPicker.getValue() || next.repository;
+    const scope = branchPicker.getValue() || next.scope;
+    state = {
+      ...state,
+      repositories: next.repositories,
+      branches: next.branches,
+      repoBranches: next.repoBranches,
+      repoHeads: next.repoHeads,
+      showRepositoryPicker: next.showRepositoryPicker,
+      repository,
+      scope,
+    };
+    fillPickers(state);
+    const repoId = repositoryPicker.getValue();
+    const branches = repoId ? (state.repoBranches[repoId] ?? state.branches) : state.branches;
+    branchPicker.setOptions(
+      branches.map((branch) => ({
+        id: branch.id,
+        label: branch.deleted ? `${branch.label} (deleted)` : branch.label,
+        hint: branch.current ? 'current' : branch.count ? `${branch.count} ${branch.count === 1 ? 'note' : 'notes'}` : undefined,
+        current: branch.current,
+      })),
+      scope,
+    );
+    syncScope();
+  };
+
   const fillPickers = (next: QuickNoteState) => {
     repositoryField.hidden = !next.showRepositoryPicker;
     const repoOptions = next.repositories.map((repo) => ({ id: repo.id, label: repo.label }));
@@ -254,7 +288,6 @@ function boot(): void {
     syncCustom();
     syncDate();
     saveHint.textContent = next.saveHint;
-    helper.textContent = next.helper;
     returnLine.textContent = next.returnFile
       ? `Esc to close · returns right back to ${next.returnFile}`
       : 'Esc to close · returns right back to the editor';
@@ -441,7 +474,9 @@ function boot(): void {
     }
     if (message.state.revision !== state.revision) {
       apply(message.state);
+      return;
     }
+    syncGit(message.state);
   });
 
   function syncIntervalOptions(): void {

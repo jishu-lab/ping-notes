@@ -62,7 +62,6 @@ export interface QuickNoteState {
   saveHint: string;
   attachmentUris: Record<string, string>;
   cspNonce: string;
-  helper: string;
 }
 
 export interface QuickNotePersistedState {
@@ -79,7 +78,8 @@ export type QuickNoteToHost =
   | { type: 'attachImage'; mime: string; name: string; dataBase64: string; width?: number }
   | { type: 'pickImage' }
   | { type: 'holdAttachments'; ids: string[] }
-  | { type: 'dropUris'; uris: string[] };
+  | { type: 'dropUris'; uris: string[] }
+  | { type: 'openLink'; href: string };
 
 export type HostToQuickNote =
   | { type: 'state'; state: QuickNoteState }
@@ -203,6 +203,9 @@ export function parseQuickNoteMessage(value: unknown): QuickNoteToHost | null {
   }
   if (message.type === 'dropUris' && Array.isArray(message.uris)) {
     return { type: 'dropUris', uris: message.uris.filter((uri): uri is string => typeof uri === 'string') };
+  }
+  if (message.type === 'openLink' && typeof message.href === 'string') {
+    return { type: 'openLink', href: message.href };
   }
   return null;
 }

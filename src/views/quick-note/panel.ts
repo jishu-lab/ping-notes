@@ -7,6 +7,7 @@ import type { GitWorkspaceState } from '../../types';
 import { noopLogger, runSafely, type Logger } from '../../util/logger';
 import { createNonce } from '../../util/nonce';
 import { attachmentIdsInText } from '../../util/markdown';
+import { openableExternalUrl } from '../../util/links';
 import type { NoteStore } from '../../store/note-store';
 import { attachmentsDir, findAttachmentFile, saveAttachment } from '../../store/attachments';
 import {
@@ -57,6 +58,12 @@ export class QuickNotePanel implements vscode.Disposable {
         this.attach(panel);
       },
     });
+  }
+
+  refreshGit(): void {
+    if (this.panel) {
+      this.postState();
+    }
   }
 
   async open(noteId?: string): Promise<void> {
@@ -213,6 +220,13 @@ export class QuickNotePanel implements vscode.Disposable {
     }
     if (parsed.type === 'dropUris') {
       await this.readDroppedUris(parsed.uris);
+      return;
+    }
+    if (parsed.type === 'openLink') {
+      const href = openableExternalUrl(parsed.href);
+      if (href) {
+        await vscode.env.openExternal(vscode.Uri.parse(href));
+      }
       return;
     }
     const result = await applyQuickNoteMessage(this.store, this.editingId, parsed);

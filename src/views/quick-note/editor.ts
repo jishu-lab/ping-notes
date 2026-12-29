@@ -12,6 +12,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
+import { linkHrefAt, linkRanges } from '../../util/links';
 import { backspaceEmptyListItem, continueOrExitList } from './list-commands';
 
 export interface LiveEditor {
@@ -35,6 +36,8 @@ export interface LiveEditorOptions {
   onPasteImage: (file: File) => void;
   onDropImage: (file: File) => void;
   onDropUris: (uris: string[]) => void;
+  onOpenLink: (href: string) => void;
+  openLinkHint: string;
 }
 
 const IMAGE_RE = /!\[([^\]]*)\]\(attachment:([A-Za-z0-9._-]+)(?:\s+"w=(\d+)")?\)/g;
@@ -53,11 +56,11 @@ export function createLiveEditor(options: LiveEditorOptions): LiveEditor {
     class {
       decorations: DecorationSet;
       constructor(view: EditorView) {
-        this.decorations = buildDecorations(view, uris);
+        this.decorations = buildDecorations(view, uris, options.openLinkHint);
       }
       update(update: ViewUpdate) {
         if (update.docChanged || update.selectionSet || update.viewportChanged) {
-          this.decorations = buildDecorations(update.view, uris);
+          this.decorations = buildDecorations(update.view, uris, options.openLinkHint);
         }
       }
     },
@@ -104,6 +107,15 @@ export function createLiveEditor(options: LiveEditorOptions): LiveEditor {
             return true;
           },
           click(event, current) {
+            if (event.ctrlKey || event.metaKey) {
+              const pos = current.posAtCoords({ x: event.clientX, y: event.clientY });
+              const href = pos == null ? undefined : linkHrefAt(current.state.doc.toString(), pos);
+              if (href) {
+                event.preventDefault();
+                options.onOpenLink(href);
+                return true;
+              }
+            }
             const target = event.target;
             if (!(target instanceof HTMLElement)) {
               return false;
@@ -288,7 +300,7 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
-function buildDecorations(view: EditorView, uris: Record<string, string>): DecorationSet {
+function buildDecorations(view: EditorView, uris: Record<string, string>, openLinkHint: string): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const ranges: { from: number; to: number; deco: Decoration }[] = [];
   const cursor = view.state.selection.main;
@@ -368,7 +380,11 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
       if (node.name === 'Link') {
         const textEnd = linkTextEnd(view, node.from, node.to);
         if (textEnd > node.from + 1) {
-          ranges.push({ from: node.from + 1, to: textEnd - 1, deco: Decoration.mark({ class: 'cm-md-link' }) });
+          ranges.push({
+            from: node.from + 1,
+            to: textEnd - 1,
+            deco: Decoration.mark({ class: 'cm-md-link', attributes: { title: openLinkHint } }),
+          });
         }
         if (!(cursor.from >= node.from && cursor.from <= node.to)) {
           if (textEnd > node.from + 1) {
@@ -379,6 +395,17 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
       }
     },
   });
+
+  for (const link of linkRanges(text)) {
+    if (text.startsWith('[', link.from)) {
+      continue;
+    }
+    ranges.push({
+      from: link.from,
+      to: link.to,
+      deco: Decoration.mark({ class: 'cm-md-link', attributes: { title: openLinkHint } }),
+    });
+  }
 
   IMAGE_RE.lastIndex = 0;
   let match: RegExpExecArray | null;

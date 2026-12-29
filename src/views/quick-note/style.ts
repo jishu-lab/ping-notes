@@ -266,30 +266,41 @@ button { cursor: pointer; }
 }
 .validation:empty { display: none; }
 .fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+  width: 100%;
   margin-top: 14px;
+}
+.fields:has(#repository-field[hidden]) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .card { overflow: visible; }
 .fields { max-width: 100%; overflow: visible; }
 .field {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: max-content;
-  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
 }
 .field[hidden] { display: none; }
-.fields { max-width: 100%; }
-.field .search-picker-button { max-width: 168px; }
+.field .select-wrap,
+.field .search-picker,
+.field .search-picker-button,
+.field .tag-input {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+.field .search-picker { display: flex; }
 .field-label {
   color: var(--vscode-descriptionForeground);
   font-size: 12px;
   white-space: nowrap;
 }
 .select-wrap { position: relative; display: inline-flex; align-items: center; }
+.field .select-wrap, .field .select-wrap select { width: 100%; }
 .select-wrap .adornment {
   position: absolute;
   left: 8px;
@@ -330,7 +341,14 @@ button { cursor: pointer; }
   opacity: 0.75;
   pointer-events: none;
 }
-.tag-input { width: 140px; padding-right: 8px; }
+.tag-input { width: 100%; padding-right: 8px; }
+.tag-input[hidden], #tag-wrap[hidden] { display: none; }
+@media (max-width: 560px) {
+  .fields,
+  .fields:has(#repository-field[hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .tag-input::placeholder { color: var(--vscode-input-placeholderForeground); }
 .dot {
   width: 8px;
@@ -340,12 +358,6 @@ button { cursor: pointer; }
 .dot.low { background: var(--vscode-editorInfo-foreground, #3794ff); }
 .dot.medium { background: var(--vscode-editorWarning-foreground, #cca700); }
 .dot.high { background: var(--vscode-errorForeground, var(--vscode-editorError-foreground, #f14c4c)); }
-.helper {
-  margin: 8px 0 0;
-  color: var(--vscode-descriptionForeground);
-  font-size: 12px;
-  line-height: 1.4;
-}
 .divider {
   height: 1px;
   margin: 14px 0 12px;
