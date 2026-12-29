@@ -48,7 +48,7 @@ export function buildQuickNoteState(input: {
     ? {
         text: input.note.text,
         scope: input.note.scope,
-        repository: input.note.repository ?? (input.note.scope === UNCLASSIFIED ? null : defaults.repository ?? null),
+        repository: input.note.scope === UNCLASSIFIED ? null : (input.note.repository ?? null),
         priority: input.note.priority,
         tag: input.note.tag ?? null,
         remind: input.note.reminder !== null,
@@ -175,7 +175,7 @@ export function branchOptions(
     });
   }
   if (repo) {
-    add({ id: WHOLE_REPOSITORY, label: `Whole repository (${repo.name})`, kind: 'whole' });
+    add({ id: WHOLE_REPOSITORY, label: 'Whole repository', kind: 'whole' });
   }
   add({ id: UNCLASSIFIED, label: 'Unclassified', kind: 'unclassified' });
 

@@ -147,6 +147,7 @@ button { cursor: pointer; }
   object-fit: cover;
   border-radius: 3px;
   margin-bottom: 4px;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, rgba(127,127,127,0.45)));
 }
 .image-indicator {
   display: inline-block;

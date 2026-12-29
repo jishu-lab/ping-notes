@@ -84,6 +84,9 @@ export function visibleNoteTitles(model: SidebarModel): string[] {
   for (const note of model.whole?.notes ?? []) {
     titles.push(note.title);
   }
+  for (const note of model.completed?.notes ?? []) {
+    titles.push(note.title);
+  }
   for (const repo of model.repositories ?? []) {
     for (const note of repo.pinned?.notes ?? []) {
       titles.push(note.title);

@@ -62,6 +62,7 @@ export interface SidebarModel {
   others: { total: number; branches: BranchGroup[] } | null;
   repositories: RepoGroup[] | null;
   unassigned: BranchGroup[] | null;
+  completed: BranchGroup | null;
 }
 
 export function buildSidebar(
@@ -102,7 +103,7 @@ export function buildSidebar(
   };
 
   if (repositories.length > 1) {
-    return buildMultiRepoSidebar(filtered, options, counts, tags, tagFilter, ctx, hasGitBranch);
+    return buildMultiRepoSidebar(notes, filtered, options, counts, tags, tagFilter, ctx, hasGitBranch);
   }
 
   const pinned = pinnedGroup(filtered, { ...ctx, scopeFilter: options.scopeFilter }, hasGitBranch);
@@ -145,6 +146,7 @@ export function buildSidebar(
       : null,
     repositories: null,
     unassigned: unassignedGroups(filtered, ctx, options.scopeFilter),
+    completed: completedGroup(notes, ctx, options.scopeFilter, options.tagFilter),
   };
 }
 
@@ -153,6 +155,7 @@ export function sortNotes(notes: readonly Note[], sort: SortMode): Note[] {
 }
 
 function buildMultiRepoSidebar(
+  notes: readonly Note[],
   filtered: readonly Note[],
   options: {
     currentBranch: string;
@@ -232,6 +235,7 @@ function buildMultiRepoSidebar(
     others: null,
     repositories: repoGroups,
     unassigned: unassignedGroups(filtered, ctx, options.scopeFilter),
+    completed: completedGroup(notes, ctx, options.scopeFilter, tagFilter),
   };
 }
 
@@ -277,6 +281,29 @@ function makeGroup(
     repository,
     key: scopeKey(scope, repository),
     title: scopeLabel(scope),
+    count: matching.length,
+    notes: matching.map((note) => toListItem(note, options)),
+  };
+}
+
+function completedGroup(
+  notes: readonly Note[],
+  options: GroupContext,
+  scopeFilter: ScopeFilter,
+  tagFilter: string | null,
+): BranchGroup | null {
+  if (scopeFilter !== 'all') {
+    return null;
+  }
+  const done = notes.filter((note) => note.completedAt !== null && (!tagFilter || note.tag === tagFilter));
+  if (done.length === 0) {
+    return null;
+  }
+  const matching = sortNotes(done, options.sort);
+  return {
+    scope: 'completed',
+    key: 'completed',
+    title: 'Completed',
     count: matching.length,
     notes: matching.map((note) => toListItem(note, options)),
   };

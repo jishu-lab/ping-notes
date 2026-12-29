@@ -210,9 +210,42 @@ function appendGroups(
       thumbnails: state.thumbnails ?? {},
     }));
   }
-  if (!model.pinned && !model.unclassified && !model.others && !model.repositories && !model.whole) {
+  if (model.completed) {
+    root.append(renderCompleted(model.completed, state.expanded, post, openMenu, state.thumbnails ?? {}));
+  }
+  if (!model.pinned && !model.unclassified && !model.others && !model.repositories && !model.whole && !model.completed) {
     root.append(el('p', { class: 'empty' }, ['No notes in this view.']));
   }
+}
+
+function renderCompleted(
+  group: BranchGroup,
+  expanded: string[],
+  post: (message: SidebarToHost) => void,
+  openMenu: (anchor: HTMLElement, items: { label: string; run: () => void }[]) => void,
+  thumbnails: Record<string, string>,
+): HTMLElement {
+  const open = expanded.includes('completed');
+  const chevron = svgIcon(ICON.chevron, 12);
+  chevron.style.transform = open ? 'rotate(90deg)' : 'none';
+  const section = el('section', { class: 'group completed' });
+  const row = el('button', {
+    type: 'button',
+    class: 'branch-row',
+    'aria-expanded': open ? 'true' : 'false',
+  }, [
+    el('span', { class: 'chevron' }, [chevron]),
+    el('span', { class: 'branch-name' }, [group.title]),
+    el('span', { class: 'group-count' }, [`(${group.count})`]),
+  ]);
+  row.addEventListener('click', () => post({ type: 'toggleBranch', scope: 'completed' }));
+  section.append(row);
+  if (open) {
+    for (const note of group.notes) {
+      section.append(renderNote(note, post, openMenu, thumbnails));
+    }
+  }
+  return section;
 }
 
 function renderRepoGroup(

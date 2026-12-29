@@ -31,6 +31,7 @@ Click the **PingNotes** icon in the Activity Bar to see all your notes.
 - Your **current Git branch** stays pinned at the top, sorted by priority or recency.
 - **Unclassified** and **other branches** stay grouped below — switching branches never hides or deletes your notes.
 - With several repositories, notes are grouped by repository and then branch, and **This Branch** only shows notes for the repository and branch you’re on.
+- Completed notes stay in a collapsed **Completed** section at the bottom. Open one and use **Reopen** if you need it again.
 
 ### 3. Act on reminders
 

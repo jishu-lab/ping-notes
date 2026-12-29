@@ -66,6 +66,9 @@ button { cursor: pointer; }
 .cm-md-strong { font-weight: 700; }
 .cm-md-em { font-style: italic; }
 .cm-md-strike { text-decoration: line-through; }
+.cm-md-atxheading4, .cm-md-atxheading5, .cm-md-atxheading6 { font-weight: 650; }
+.cm-md-link { color: var(--vscode-textLink-foreground); text-decoration: underline; }
+.cm-bullet { color: var(--vscode-descriptionForeground); margin-right: 6px; }
 .cm-md-code {
   font-family: var(--vscode-editor-font-family, monospace);
   background: var(--vscode-textCodeBlock-background, rgba(127,127,127,0.18));
@@ -100,6 +103,23 @@ button { cursor: pointer; }
 .cm-image.selected img {
   outline: 1px solid var(--vscode-focusBorder);
 }
+.cm-image-actions {
+  display: none;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  gap: 4px;
+}
+.cm-image.selected .cm-image-actions { display: flex; }
+.cm-image-actions button {
+  border: none;
+  border-radius: 3px;
+  padding: 2px 6px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  font-size: 11px;
+}
+.image-toolbar { display: none !important; }
 .cm-image-handle {
   display: none;
   position: absolute;
@@ -118,6 +138,7 @@ button { cursor: pointer; }
 .image-toolbar {
   position: absolute;
   z-index: 4;
+  transform: translateY(-100%);
   display: flex;
   gap: 4px;
   padding: 4px;
@@ -233,9 +254,8 @@ button { cursor: pointer; }
   align-items: center;
   margin-top: 14px;
 }
-@media (min-width: 680px) {
-  .fields { flex-wrap: nowrap; }
-}
+.card { overflow: hidden; }
+.fields { max-width: 100%; }
 .field {
   display: flex;
   align-items: center;
@@ -243,6 +263,9 @@ button { cursor: pointer; }
   min-width: max-content;
   flex: 0 0 auto;
 }
+.field[hidden] { display: none; }
+.fields { max-width: 100%; }
+.field .search-picker-button { max-width: 168px; }
 .field-label {
   color: var(--vscode-descriptionForeground);
   font-size: 12px;

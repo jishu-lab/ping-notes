@@ -2,7 +2,7 @@
   "name": "ping-notes",
   "displayName": "PingNotes",
   "description": "Capture a project thought in plain language and have PingNotes bring that sentence back.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "jishu-lab",
   "license": "MIT",
   "icon": "media/icon.png",

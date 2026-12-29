@@ -85,6 +85,27 @@ test('the branch picker lists local branches, whole repository, unclassified, an
   assert.equal(options.some((item) => item.id === 'feature/old' && item.deleted), true);
 });
 
+test('completed notes stay reachable in a collapsed sidebar section', () => {
+  const model = buildSidebar(
+    [
+      sample({ id: 'open', text: 'Still open', completedAt: null }),
+      sample({ id: 'done', text: 'Already finished', completedAt: '2026-12-18T18:00:00.000Z' }),
+    ],
+    {
+      currentBranch: 'feature/login',
+      currentRepository: web.id,
+      repositories: [web, api],
+      scopeFilter: 'all',
+      tagFilter: null,
+      sort: 'priority',
+      now: new Date('2026-12-18T18:00:00.000Z'),
+    },
+  );
+  assert.equal(model.completed?.count, 1);
+  assert.equal(model.completed?.notes[0]?.id, 'done');
+  assert.equal(model.pinned?.notes.some((note) => note.id === 'done'), false);
+});
+
 test('toast scope labels include the repository when several are open', () => {
   assert.equal(scopeDisplayLabel('feature/login', web.id, [web, api]), 'web-app / feature/login');
   assert.equal(scopeDisplayLabel('feature/login', web.id, [web]), 'feature/login');

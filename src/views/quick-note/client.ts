@@ -112,8 +112,8 @@ function boot(): void {
     ariaLabel: 'Repository',
     onChange: (value) => {
       state = { ...state, repository: value };
-      const branches = state.repoBranches[value] ?? state.branches;
-      const head = state.repoHeads[value] ?? UNCLASSIFIED;
+      const branches = value ? (state.repoBranches[value] ?? state.branches) : state.branches;
+      const head = value ? (state.repoHeads[value] ?? UNCLASSIFIED) : branchPicker.getValue();
       branchPicker.setOptions(
         branches.map((branch) => ({
           id: branch.id,
@@ -144,7 +144,12 @@ function boot(): void {
     return {
       text: editor.getText(),
       scope,
-      repository: scope === UNCLASSIFIED ? null : repositoryPicker.getValue() || state.repository,
+      repository:
+        scope === UNCLASSIFIED
+          ? null
+          : state.showRepositoryPicker
+            ? repositoryPicker.getValue() || null
+            : state.repository ?? state.repositories[0]?.id ?? null,
       priority: priority.value as Priority,
       tag: chosen && chosen !== ADD_TAG ? chosen : null,
       remind: remind.checked,
@@ -178,15 +183,16 @@ function boot(): void {
 
   const fillPickers = (next: QuickNoteState) => {
     repositoryField.hidden = !next.showRepositoryPicker;
-    repositoryPicker.setOptions(
-      next.repositories.map((repo) => ({ id: repo.id, label: repo.label })),
-      next.repository ?? next.repositories[0]?.id ?? '',
-    );
+    const repoOptions = next.repositories.map((repo) => ({ id: repo.id, label: repo.label }));
+    if (next.editing && !next.repository && next.scope !== UNCLASSIFIED) {
+      repoOptions.unshift({ id: '', label: 'Unassigned' });
+    }
+    repositoryPicker.setOptions(repoOptions, next.repository ?? (next.editing ? '' : next.repositories[0]?.id ?? ''));
     branchPicker.setOptions(
       next.branches.map((branch) => ({
         id: branch.id,
         label: branch.deleted ? `${branch.label} (deleted)` : branch.label,
-        hint: branch.current ? 'current' : branch.count ? `${branch.count} notes` : undefined,
+        hint: branch.current ? 'current' : branch.count ? `${branch.count} ${branch.count === 1 ? 'note' : 'notes'}` : undefined,
         current: branch.current,
       })),
       next.scope,
@@ -293,7 +299,8 @@ function boot(): void {
       const attached = await requestAttach(prepared);
       editor.insertImage(attached.id, attached.uri, file.name.replace(/\.[^.]+$/, ''));
     } catch (error) {
-      showValidation(error instanceof Error ? error.message : 'That image could not be attached.');
+      const message = error instanceof Error ? error.message : '';
+      showValidation(/image/i.test(message) && !/decode|source/i.test(message) ? message : 'Only image files can be attached.');
     }
   };
 
@@ -507,7 +514,12 @@ function readMinutes(value: string): number | null {
 }
 
 async function prepareImage(file: File): Promise<{ mime: string; dataBase64: string; width: number }> {
-  const bitmap = await createImageBitmap(file);
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error('Only image files can be attached.');
+  }
   let width = bitmap.width;
   let height = bitmap.height;
   if (width > MAX_WIDTH) {

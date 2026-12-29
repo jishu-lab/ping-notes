@@ -75,7 +75,7 @@ export function createLiveEditor(options: LiveEditorOptions): LiveEditor {
         EditorView.lineWrapping,
         hideMarks,
         keymap.of([
-          { key: 'Enter', run: insertNewlineContinueMarkup },
+          { key: 'Enter', run: continueOrExitList },
           ...defaultKeymap,
           ...historyKeymap,
           indentWithTab,
@@ -217,6 +217,30 @@ class ImageWidget extends WidgetType {
       img.style.width = `${this.width}px`;
     }
     wrap.append(img);
+    const actions = document.createElement('div');
+    actions.className = 'cm-image-actions';
+    const previewBtn = document.createElement('button');
+    previewBtn.type = 'button';
+    previewBtn.textContent = 'Preview';
+    previewBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const preview = document.querySelector('.image-preview');
+      if (preview instanceof HTMLElement) {
+        preview.hidden = false;
+        preview.replaceChildren(img.cloneNode(true));
+      }
+    });
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.textContent = 'Remove';
+    removeBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      view.dispatch({ changes: { from: this.from, to: this.to } });
+    });
+    actions.append(previewBtn, removeBtn);
+    wrap.append(actions);
     for (const corner of ['nw', 'ne', 'sw', 'se'] as const) {
       const handle = document.createElement('span');
       handle.className = `cm-image-handle ${corner}`;
@@ -264,18 +288,35 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
   }
   const insideImage = (from: number, to: number) => imageRanges.some((range) => from >= range.from && to <= range.to);
 
+  const constructs: { from: number; to: number }[] = [];
+  syntaxTree(view.state).iterate({
+    enter(node) {
+      if (
+        node.name.startsWith('ATXHeading') ||
+        node.name === 'StrongEmphasis' ||
+        node.name === 'Emphasis' ||
+        node.name === 'Strikethrough' ||
+        node.name === 'InlineCode' ||
+        node.name === 'Link'
+      ) {
+        constructs.push({ from: node.from, to: node.to });
+      }
+    },
+  });
+  const constructActive = (from: number, to: number) =>
+    constructs.some((range) => range.from <= from && range.to >= to && cursor.from >= range.from && cursor.from <= range.to);
+
   syntaxTree(view.state).iterate({
     enter(node) {
       if (insideImage(node.from, node.to)) {
         return;
       }
-      const active = cursor.from >= node.from && cursor.from <= node.to;
-      if (node.name === 'HeaderMark' || node.name === 'EmphasisMark' || node.name === 'StrikethroughMark' || node.name === 'CodeMark' || node.name === 'QuoteMark' || node.name === 'LinkMark' || node.name === 'URL') {
-        if (!active && !selectionTouches(cursor.from, cursor.to, node.from, node.to)) {
+      if (node.name === 'HeaderMark' || node.name === 'EmphasisMark' || node.name === 'StrikethroughMark' || node.name === 'CodeMark' || node.name === 'QuoteMark') {
+        if (!constructActive(node.from, node.to) && !selectionTouches(cursor.from, cursor.to, node.from, node.to)) {
           ranges.push({ from: node.from, to: node.to, deco: Decoration.replace({}) });
         }
       }
-      if (node.name === 'ATXHeading1' || node.name === 'ATXHeading2' || node.name === 'ATXHeading3') {
+      if (/^ATXHeading[1-6]$/.test(node.name)) {
         const inner = innerContentRange(view, node.from, node.to);
         if (inner) {
           ranges.push({ from: inner.from, to: inner.to, deco: Decoration.mark({ class: `cm-md-${node.name.toLowerCase()}` }) });
@@ -296,7 +337,16 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
         ranges.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: 'cm-md-quote' }) });
       }
       if (node.name === 'Link') {
-        ranges.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: 'cm-md-link' }) });
+        const textEnd = linkTextEnd(view, node.from, node.to);
+        if (textEnd > node.from + 1) {
+          ranges.push({ from: node.from + 1, to: textEnd - 1, deco: Decoration.mark({ class: 'cm-md-link' }) });
+        }
+        if (!(cursor.from >= node.from && cursor.from <= node.to)) {
+          if (textEnd > node.from + 1) {
+            ranges.push({ from: node.from, to: node.from + 1, deco: Decoration.replace({}) });
+            ranges.push({ from: textEnd - 1, to: node.to, deco: Decoration.replace({}) });
+          }
+        }
       }
     },
   });
@@ -318,6 +368,20 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
       deco: Decoration.replace({
         widget: new ImageWidget(id, uri, match[1] ?? '', width, from, to),
       }),
+    });
+  }
+
+  const bullet = /(^|\n)(\s*)([-*+])\s+(?!\[[ xX]\])/g;
+  while ((match = bullet.exec(text))) {
+    const markStart = match.index + match[1].length + match[2].length;
+    const line = view.state.doc.lineAt(markStart);
+    if (cursor.from >= line.from && cursor.from <= line.to) {
+      continue;
+    }
+    ranges.push({
+      from: markStart,
+      to: markStart + 1,
+      deco: Decoration.replace({ widget: new BulletWidget() }),
     });
   }
 
@@ -343,6 +407,36 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
     last = range.to;
   }
   return builder.finish();
+}
+
+function continueOrExitList(view: EditorView): boolean {
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  if (/^\s*[-*+]\s+\[[ xX]\]\s*$/.test(line.text) && view.state.selection.main.empty) {
+    view.dispatch({
+      changes: { from: line.from, to: line.to, insert: '' },
+      selection: { anchor: line.from },
+    });
+    return true;
+  }
+  return insertNewlineContinueMarkup(view);
+}
+
+function linkTextEnd(view: EditorView, from: number, to: number): number {
+  const text = view.state.doc.sliceString(from, to);
+  const close = text.indexOf(']');
+  return close >= 0 ? from + close + 1 : to;
+}
+
+class BulletWidget extends WidgetType {
+  override toDOM() {
+    const node = document.createElement('span');
+    node.className = 'cm-bullet';
+    node.textContent = '•';
+    return node;
+  }
+  override eq() {
+    return true;
+  }
 }
 
 function innerContentRange(view: EditorView, from: number, to: number): { from: number; to: number } | undefined {
@@ -396,7 +490,7 @@ function showToolbar(
   toolbar.append(open, remove);
   const rect = image.getBoundingClientRect();
   const parent = toolbar.parentElement?.getBoundingClientRect();
-  toolbar.style.top = `${rect.bottom - (parent?.top ?? 0) + 4}px`;
+  toolbar.style.top = `${rect.top - (parent?.top ?? 0) - 4}px`;
   toolbar.style.left = `${rect.left - (parent?.left ?? 0)}px`;
 }
 
