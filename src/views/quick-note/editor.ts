@@ -325,7 +325,14 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
       if (insideImage(node.from, node.to)) {
         return;
       }
-      if (node.name === 'HeaderMark' || node.name === 'EmphasisMark' || node.name === 'StrikethroughMark' || node.name === 'CodeMark' || node.name === 'QuoteMark') {
+      if (node.name === 'QuoteMark') {
+        const line = view.state.doc.lineAt(node.from);
+        const caretOnLine = cursor.from <= line.to && cursor.to >= line.from;
+        if (!caretOnLine) {
+          ranges.push({ from: node.from, to: node.to, deco: Decoration.replace({}) });
+        }
+      }
+      if (node.name === 'HeaderMark' || node.name === 'EmphasisMark' || node.name === 'StrikethroughMark' || node.name === 'CodeMark') {
         if (!constructActive(node.from, node.to) && !selectionTouches(cursor.from, cursor.to, node.from, node.to)) {
           ranges.push({ from: node.from, to: node.to, deco: Decoration.replace({}) });
         }
@@ -348,7 +355,15 @@ function buildDecorations(view: EditorView, uris: Record<string, string>): Decor
         ranges.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: 'cm-md-fence' }) });
       }
       if (node.name === 'Blockquote') {
-        ranges.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: 'cm-md-quote' }) });
+        let pos = node.from;
+        while (pos <= node.to) {
+          const line = view.state.doc.lineAt(pos);
+          ranges.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'cm-md-quote' }) });
+          if (line.to >= node.to) {
+            break;
+          }
+          pos = line.to + 1;
+        }
       }
       if (node.name === 'Link') {
         const textEnd = linkTextEnd(view, node.from, node.to);
@@ -636,9 +651,10 @@ const theme = EditorView.theme({
     background: 'var(--vscode-textCodeBlock-background, transparent)',
   },
   '.cm-md-quote': {
-    borderLeft: '3px solid var(--vscode-textBlockQuote-border, var(--vscode-focusBorder))',
+    borderLeft: '3px solid var(--vscode-textBlockQuote-border, var(--vscode-focusBorder, #0078d4))',
+    background: 'var(--vscode-textBlockQuote-background, rgba(127, 127, 127, 0.16))',
     paddingLeft: '8px',
-    color: 'var(--vscode-descriptionForeground)',
+    color: 'var(--vscode-textBlockQuote-foreground, var(--vscode-descriptionForeground, inherit))',
   },
   '.cm-md-link': { color: 'var(--vscode-textLink-foreground)', textDecoration: 'underline' },
 });

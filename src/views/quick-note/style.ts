@@ -92,7 +92,13 @@ button { cursor: pointer; }
   color: var(--vscode-descriptionForeground);
   font-size: 12px;
 }
-.cm-image { display: inline-block; position: relative; margin: 6px 0; max-width: 100%; }
+.cm-line.cm-md-quote {
+  border-left: 3px solid var(--vscode-textBlockQuote-border, var(--vscode-focusBorder, #0078d4));
+  background: var(--vscode-textBlockQuote-background, rgba(127, 127, 127, 0.16));
+  padding-left: 8px;
+  color: var(--vscode-textBlockQuote-foreground, var(--vscode-descriptionForeground, inherit));
+}
+.cm-image { display: inline-block; position: relative; margin: 6px 0; max-width: 100%; overflow: visible; }
 .cm-image img {
   display: block;
   max-width: 100%;
@@ -109,6 +115,9 @@ button { cursor: pointer; }
   top: 6px;
   right: 6px;
   gap: 4px;
+  flex-wrap: nowrap;
+  width: max-content;
+  white-space: nowrap;
 }
 .cm-image.selected .cm-image-actions { display: flex; }
 .cm-image-actions button {
@@ -119,6 +128,8 @@ button { cursor: pointer; }
   color: var(--vscode-button-secondaryForeground, #ffffff);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .image-toolbar { display: none !important; }
 .cm-image-handle {

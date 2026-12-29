@@ -7,6 +7,7 @@ import {
   backspaceEmptyListItem,
   continueOrExitList,
   isEmptyListItem,
+  isEmptyQuoteLine,
   type CommandTarget,
 } from '../src/views/quick-note/list-commands';
 
@@ -75,6 +76,27 @@ test('Enter on empty bullet and numbered items exits the list', () => {
   assert.equal(numbered.text(), '1. only\n');
   type(numbered.target, 'after number');
   assert.equal(numbered.text(), '1. only\nafter number');
+});
+
+test('empty quote lines are recognized', () => {
+  assert.equal(isEmptyQuoteLine('>'), true);
+  assert.equal(isEmptyQuoteLine('> '), true);
+  assert.equal(isEmptyQuoteLine('> > '), true);
+  assert.equal(isEmptyQuoteLine('> quoted line'), false);
+});
+
+test('Enter on an empty quote exits the quote so the next typing is plain text', () => {
+  const view = editor('> quoted line\n> ');
+  assert.equal(continueOrExitList(view.target), true);
+  assert.equal(view.text(), '> quoted line\n\n');
+  type(view.target, 'plain after quote');
+  assert.equal(view.text(), '> quoted line\n\nplain after quote');
+});
+
+test('Enter still continues a non-empty quote line', () => {
+  const view = editor('> quoted line');
+  assert.equal(continueOrExitList(view.target), true);
+  assert.equal(view.text(), '> quoted line\n> ');
 });
 
 test('Enter still continues a non-empty list item', () => {
